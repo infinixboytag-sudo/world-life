@@ -1,0 +1,643 @@
+"use client";
+
+import { useEffect, useMemo, useRef, useState } from "react";
+import type { PointerEvent as ReactPointerEvent, ReactNode } from "react";
+import {
+  ArrowRight, Briefcase, Check, Clock, Globe2, Home, Map, MapPin, Navigation,
+  Pause, Package, Play, Save, Shirt, ShoppingBag, Sparkles, Users, Wallet, X, Zap,
+} from "lucide-react";
+import GameCanvas, { type GameCanvasHandle } from "./GameCanvas";
+import CharacterPortrait from "./CharacterPortrait";
+import CareerModal from "./CareerModal";
+import SocialModal from "./SocialModal";
+import { CATALOG, CHARACTER_BY_ID, ITEM_BY_ID, JOB_BY_ID, LOCATIONS } from "@/game/data";
+import { getJobSalary } from "@/game/career";
+import {
+  acceptMission, completeMission, equipItem, formatCredits, formatTime,
+  levelFromXp, pickupPackage, purchaseItem, restAtHome,
+} from "@/game/logic";
+import { clearGame, saveGame } from "@/game/save";
+import type { ActionResult, NearbyInfo, PlayerState, SocialPersonId } from "@/game/types";
+
+type ModalType = "inventory" | "shop" | "map" | "pause" | "mission" | "rest" | "airport" | "career" | "social" | "dialogue" | null;
+type MissionContext = "aicha" | "marche";
+
+interface GameScreenProps {
+  initialState: PlayerState;
+  onExit: () => void;
+  onReset: () => void;
+}
+
+interface Dialogue {
+  eyebrow: string;
+  title: string;
+  text: string;
+}
+
+export default function GameScreen({ initialState, onExit, onReset }: GameScreenProps) {
+  const [player, setPlayer] = useState<PlayerState>(initialState);
+  const playerRef = useRef<PlayerState>(initialState);
+  const gameRef = useRef<GameCanvasHandle>(null);
+  const toastTimer = useRef<number | null>(null);
+  const [nearby, setNearby] = useState<NearbyInfo | null>(null);
+  const [modal, setModal] = useState<ModalType>(null);
+  const [missionContext, setMissionContext] = useState<MissionContext>("aicha");
+  const [socialPerson, setSocialPerson] = useState<SocialPersonId>("kevin");
+  const [socialRestaurant, setSocialRestaurant] = useState(false);
+  const [dialogue, setDialogue] = useState<Dialogue | null>(null);
+  const [toast, setToast] = useState("");
+  const [confirmReset, setConfirmReset] = useState(false);
+
+  const character = CHARACTER_BY_ID[player.characterId];
+  const level = levelFromXp(player.xp);
+
+  const showToast = (message: string) => {
+    setToast(message);
+    if (toastTimer.current) window.clearTimeout(toastTimer.current);
+    toastTimer.current = window.setTimeout(() => setToast(""), 3600);
+  };
+
+  const refreshPosition = () => {
+    const position = gameRef.current?.getPosition();
+    if (!position) return;
+    const next = { ...playerRef.current, position };
+    playerRef.current = next;
+    setPlayer(next);
+  };
+
+  const persist = (next: PlayerState) => {
+    const position = gameRef.current?.getPosition();
+    const saved = { ...next, position: position ?? next.position };
+    playerRef.current = saved;
+    setPlayer(saved);
+    saveGame(saved);
+  };
+
+  const applyResult = (result: ActionResult, closeModal = false) => {
+    if (result.ok) persist(result.state);
+    showToast(result.message);
+    if (closeModal) setModal(null);
+    return result.ok;
+  };
+
+  const openDialogue = (next: Dialogue) => {
+    setDialogue(next);
+    setModal("dialogue");
+  };
+
+  const openModal = (next: ModalType) => {
+    if (next === "map" || next === "pause") refreshPosition();
+    setConfirmReset(false);
+    setModal(next);
+  };
+
+  const openMission = (context: MissionContext) => {
+    setMissionContext(context);
+    setModal("mission");
+  };
+
+  const openSocial = (person: SocialPersonId, restaurant = false) => {
+    setSocialPerson(person);
+    setSocialRestaurant(restaurant);
+    setModal("social");
+  };
+
+  const handleInteraction = (id: string) => {
+    const current = playerRef.current;
+    switch (id) {
+      case "aicha":
+        if (current.mission.status === "toPickup") {
+          openDialogue({
+            eyebrow: "STUDIO NOMAD · AÏCHA",
+            title: "Le colis t’attend au marché.",
+            text: "Direction le Marché Central, dans le quartier d’Akwa. Le marqueur jaune t’indiquera le chemin.",
+          });
+        } else {
+          openMission("aicha");
+        }
+        break;
+      case "boutique":
+        openModal("shop");
+        break;
+      case "marche":
+        if (current.mission.status === "toPickup") openMission("marche");
+        else if (current.mission.status === "toDeliver") {
+          openDialogue({
+            eyebrow: "MARCHÉ CENTRAL",
+            title: "Tu as déjà ton colis.",
+            text: "Ramène-le à Aïcha au Studio Nomad pour toucher ta récompense.",
+          });
+        } else {
+          openDialogue({
+            eyebrow: "MARCHÉ CENTRAL · AKWA",
+            title: "La ville bout d’activité.",
+            text: "Les étals vendent du piment et des agrumes. Reviens voir Aïcha pour accepter ta première livraison remunerée.",
+          });
+        }
+        break;
+      case "maison":
+        openModal("rest");
+        break;
+      case "kevin":
+        openSocial("kevin");
+        break;
+      case "emploi":
+        openModal("career");
+        break;
+      case "restaurant":
+        openSocial("kevin", true);
+        break;
+      case "aeroport":
+        openModal("airport");
+        break;
+      default:
+        break;
+    }
+  };
+
+  useEffect(() => {
+    gameRef.current?.setUiBlocked(modal !== null);
+  }, [modal]);
+
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        if (modal) setModal(null);
+        else openModal("pause");
+        return;
+      }
+      if (modal) return;
+      const key = event.key.toLowerCase();
+      if (key === "e") {
+        event.preventDefault();
+        gameRef.current?.interact();
+      } else if (key === "i") {
+        event.preventDefault();
+        openModal("inventory");
+      } else if (key === "m") {
+        event.preventDefault();
+        openModal("map");
+      }
+      // Arrow keys are intentionally left untouched so Phaser can capture them.
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [modal]);
+
+  useEffect(() => {
+    const savePosition = () => {
+      const position = gameRef.current?.getPosition();
+      if (!position) return;
+      const current = { ...playerRef.current, position };
+      const moved = playerRef.current.position.x !== position.x || playerRef.current.position.y !== position.y;
+      playerRef.current = current;
+      if (moved) setPlayer(current);
+      saveGame(current);
+    };
+    const interval = window.setInterval(savePosition, 5000);
+    window.addEventListener("pagehide", savePosition);
+    return () => {
+      window.clearInterval(interval);
+      window.removeEventListener("pagehide", savePosition);
+      if (toastTimer.current) window.clearTimeout(toastTimer.current);
+    };
+  }, []);
+
+  const nearestLocation = useMemo(() => {
+    return LOCATIONS.reduce((closest, location) => {
+      const currentDistance = Math.hypot(player.position.x - location.x, player.position.y - location.y);
+      const closestDistance = Math.hypot(player.position.x - closest.x, player.position.y - closest.y);
+      return currentDistance < closestDistance ? location : closest;
+    }, LOCATIONS[0]);
+  }, [player.position]);
+
+  const missionCopy = () => {
+    switch (player.mission.status) {
+      case "toPickup": return { label: "MISSION EN COURS", title: "Récupère le colis", text: "Direction le Marché Central, quartier d’Akwa.", progress: 35 };
+      case "toDeliver": return { label: "COLIS EN MAIN", title: "Ramène-le à Aïcha", text: "Le Studio Nomad t’attend à Bonanjo.", progress: 75 };
+      case "completed": return { label: "MISSION TERMINÉE", title: "Premiers pas à Douala", text: `${player.mission.completedCount} livraison(s) réussie(s). Tu peux en reprendre une.`, progress: 100 };
+      default: return { label: "PREMIÈRE MISSION", title: "Livraison express", text: "Parle à Aïcha devant le Studio Nomad.", progress: 0 };
+    }
+  };
+  const mission = missionCopy();
+  const currentJob = player.career.jobId ? JOB_BY_ID[player.career.jobId] : null;
+  const careerSalary = getJobSalary(player);
+
+  const handleShopItem = (itemId: string) => {
+    const current = playerRef.current;
+    const result = current.inventory.includes(itemId) ? equipItem(current, itemId) : purchaseItem(current, itemId);
+    applyResult(result);
+  };
+
+  const handleAcceptMission = () => applyResult(acceptMission(playerRef.current), true);
+  const handlePickup = () => applyResult(pickupPackage(playerRef.current), true);
+  const handleCompleteMission = () => applyResult(completeMission(playerRef.current), true);
+  const handleRest = () => applyResult(restAtHome(playerRef.current), true);
+
+  const saveNow = () => {
+    refreshPosition();
+    persist(playerRef.current);
+    showToast("Progression sauvegardée sur cet appareil.");
+  };
+
+  const returnHome = () => {
+    refreshPosition();
+    saveGame(playerRef.current);
+    onExit();
+  };
+
+  const resetGame = () => {
+    clearGame();
+    onReset();
+  };
+
+  const setWaypoint = (id: string) => {
+    const location = LOCATIONS.find((item) => item.id === id);
+    gameRef.current?.setWaypoint(id);
+    if (location) showToast(`Repère ajouté : ${location.name}.`);
+    setModal(null);
+  };
+
+  return (
+    <main className="game-screen">
+      <GameCanvas
+        ref={gameRef}
+        initialState={initialState}
+        state={player}
+        onInteraction={handleInteraction}
+        onNearbyChange={setNearby}
+      />
+
+      <div className="game-hud">
+        <header className="hud-top">
+          <div className="hud-brand">
+            <span className="brand-mark"><Globe2 size={19} /></span>
+            <div><strong>WORLD<span>LIFE</span></strong><small>PROTOTYPE 0.2</small></div>
+          </div>
+          <div className="hud-location">
+            <MapPin size={16} />
+            <div><strong>Douala</strong><small>{nearestLocation.district} · Jour {player.day} · {formatTime(player.minutes)}</small></div>
+          </div>
+          <div className="hud-stats">
+            <div className="hud-stat hud-wallet"><Wallet size={17} /><div><small>CRÉDITS</small><strong>{formatCredits(player.credits)}</strong></div></div>
+            <div className="hud-stat"><Zap size={17} /><div><small>ÉNERGIE</small><div className="mini-meter"><span style={{ width: `${player.energy}%` }} /></div></div></div>
+            <div className="hud-stat hud-mood"><Sparkles size={17} /><div><small>MORAL</small><strong>{player.mood}%</strong></div></div>
+            <div className="hud-stat hud-reputation"><Briefcase size={17} /><div><small>RÉPUTATION</small><strong>{player.reputation}%</strong></div></div>
+          </div>
+          <div className="hud-buttons">
+            <button onClick={() => openModal("career")} title="Carrière et formations" aria-label="Ouvrir la carrière"><Briefcase size={19} /></button>
+            <button onClick={() => openSocial("kevin")} title="Vie sociale" aria-label="Ouvrir la vie sociale"><Users size={19} /></button>
+            <button onClick={() => openModal("inventory")} title="Inventaire (I)" aria-label="Ouvrir l’inventaire"><ShoppingBag size={19} /><span>I</span></button>
+            <button onClick={() => openModal("map")} title="Carte (M)" aria-label="Ouvrir la carte"><Map size={19} /><span>M</span></button>
+            <button onClick={() => openModal("pause")} title="Pause (Échap)" aria-label="Ouvrir le menu pause"><Pause size={19} /></button>
+          </div>
+        </header>
+
+        <aside className="mission-card">
+          <div className="mission-card-top"><span><Sparkles size={14} /> {mission.label}</span><b>{player.mission.completedCount}</b></div>
+          <h3>{mission.title}</h3>
+          <p>{mission.text}</p>
+          <div className="mission-progress"><span style={{ width: `${mission.progress}%` }} /></div>
+          <button onClick={() => openMission("aicha")}>Voir la mission <ArrowRight size={15} /></button>
+        </aside>
+
+        <aside className="career-card">
+          <div className="career-card-top"><span><Briefcase size={14} /> CARRIÈRE</span><b>{currentJob ? `RANG ${player.career.rank}` : "—"}</b></div>
+          <h3>{currentJob ? currentJob.name : "Trouve ton premier poste"}</h3>
+          <p>{currentJob ? `${formatCredits(careerSalary)} / journée · ${player.career.shifts} journée(s)` : "Agence Emploi · Bonanjo"}</p>
+          <button onClick={() => openModal("career")}>{currentJob ? "Gérer ma carrière" : "Voir les offres"} <ArrowRight size={15} /></button>
+        </aside>
+
+        <div className="hud-level"><span>NIVEAU {level}</span><div><i style={{ width: `${player.xp % 100}%` }} /></div><small>{player.xp % 100}/100 XP</small></div>
+        <div className="desktop-controls"><span><kbd>ZQSD</kbd> / flèches pour marcher</span><span><kbd>E</kbd> interagir</span><span><kbd>I</kbd> inventaire</span><span><kbd>M</kbd> carte</span></div>
+
+        {nearby && !modal && (
+          <div className="interaction-prompt">
+            <span className="interaction-key">E</span>
+            <div><small>{nearby.name}</small><strong>{nearby.action}</strong></div>
+            <button onClick={() => gameRef.current?.interact()}>Interagir <ArrowRight size={15} /></button>
+          </div>
+        )}
+
+        <MobileControls
+          onMove={(x, y) => gameRef.current?.setJoystick(x, y)}
+          onAction={() => gameRef.current?.interact()}
+          nearby={nearby}
+        />
+
+        {modal && (
+          <ModalShell
+            title={getModalTitle(modal, dialogue, socialRestaurant)}
+            eyebrow={getModalEyebrow(modal, dialogue, missionContext, socialRestaurant, player.inventory.length)}
+            onClose={() => setModal(null)}
+          >
+            {modal === "shop" && (
+              <>
+                <div className="modal-balance"><Wallet size={17} /><span>Ton portefeuille</span><strong>{formatCredits(player.credits)}</strong></div>
+                <p className="modal-intro">Achète une pièce, puis équipe-la depuis ton inventaire. Chaque article change ton avatar.</p>
+                <button className="shop-social-button" onClick={() => openSocial("lea")}><Users size={16} /> Prendre des nouvelles de Léa <ArrowRight size={15} /></button>
+                <div className="shop-grid">
+                  {CATALOG.filter((item) => item.shop).map((item) => {
+                    const owned = player.inventory.includes(item.id);
+                    const equipped = player.equipped.includes(item.id);
+                    return (
+                      <article className="shop-item" key={item.id}>
+                        <div className="item-visual" style={{ background: `${item.color}33`, color: item.color }}><Shirt size={30} /></div>
+                        <div className="item-info"><h4>{item.name}</h4><p>{item.description}</p><span>{item.price.toLocaleString("fr-FR")} cr</span></div>
+                        <button className={`item-button ${owned ? "owned" : ""}`} onClick={() => handleShopItem(item.id)}>
+                          {owned ? equipped ? <><Check size={15} /> Équipé</> : "Équiper" : <><ShoppingBag size={15} /> Acheter</>}
+                        </button>
+                      </article>
+                    );
+                  })}
+                </div>
+              </>
+            )}
+
+            {modal === "inventory" && (
+              <>
+                <div className="inventory-profile">
+                  <CharacterPortrait characterId={player.characterId} />
+                  <div><small>{character.title}</small><h3>{character.name}</h3><p><Sparkles size={14} /> {character.perkName} · {character.perkDescription}</p></div>
+                </div>
+                <div className="inventory-list">
+                  {player.inventory.map((itemId) => {
+                    const item = ITEM_BY_ID[itemId];
+                    if (!item) return null;
+                    const equipped = player.equipped.includes(itemId);
+                    return (
+                      <div className="inventory-row" key={itemId}>
+                        <div className="inventory-item-icon" style={{ background: `${item.color}33`, color: item.color }}>{item.slot === "mission" ? <Package size={20} /> : <Shirt size={20} />}</div>
+                        <div><h4>{item.name}</h4><p>{item.description}</p></div>
+                        {item.slot === "mission" ? <span className="mission-item-tag">MISSION</span> : (
+                          <button className={`item-button ${equipped ? "owned" : ""}`} onClick={() => applyResult(equipItem(playerRef.current, itemId))}>
+                            {equipped ? <><Check size={15} /> Équipé</> : "Équiper"}
+                          </button>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+                <p className="modal-footnote">Les achats et la progression sont sauvegardés automatiquement.</p>
+              </>
+            )}
+
+            {modal === "map" && (
+              <div className="map-layout">
+                <div className="map-canvas-wrap">
+                  <svg className="city-map" viewBox="0 0 600 360" role="img" aria-label="Carte schématique de Douala">
+                    <rect width="600" height="360" rx="20" fill="#d8e6cf" />
+                    <path d="M0 150 H600 V205 H0Z M245 0 H300 V360 H245Z M0 285 H600 V320 H0Z" fill="#59636e" />
+                    <path d="M0 140 H600 M0 215 H600 M235 0 V360 M310 0 V360" stroke="#eee7d8" strokeWidth="12" />
+                    <path d="M0 335 Q150 305 300 335 T600 325 V360 H0Z" fill="#2a9d8f" />
+                    <g fill="#f4d35e"><rect x="20" y="174" width="35" height="4" /><rect x="90" y="174" width="35" height="4" /><rect x="360" y="174" width="35" height="4" /><rect x="430" y="174" width="35" height="4" /></g>
+                    <g fill="#e76f51"><rect x="55" y="45" width="115" height="65" rx="8" /><rect x="370" y="40" width="130" height="70" rx="8" /></g>
+                    <g fill="#6c63ff"><rect x="55" y="225" width="105" height="45" rx="8" /></g>
+                    <g fill="#80ed99"><rect x="370" y="225" width="120" height="45" rx="8" /></g>
+                    <g fill="#a5d8ff"><rect x="520" y="225" width="55" height="45" rx="8" /></g>
+                    {LOCATIONS.map((location) => (
+                      <g key={location.id} transform={`translate(${location.x / 2000 * 600} ${location.y / 1400 * 360})`}>
+                        <circle r="10" fill="#0b1220" stroke="#f4d35e" strokeWidth="3" />
+                        <circle r="3" fill="#f4d35e" />
+                      </g>
+                    ))}
+                    <g transform={`translate(${player.position.x / 2000 * 600} ${player.position.y / 1400 * 360})`}>
+                      <circle r="13" fill="#6c63ff" opacity=".25" /><circle r="6" fill="#6c63ff" stroke="#fff" strokeWidth="2" />
+                    </g>
+                  </svg>
+                  <span className="map-legend"><i /> Tu es ici</span>
+                </div>
+                <div className="map-locations">
+                  <p>Clique sur un lieu pour ajouter un repère dans la ville.</p>
+                  {LOCATIONS.map((location) => (
+                    <button key={location.id} onClick={() => setWaypoint(location.id)}>
+                      <MapPin size={17} /><span><strong>{location.name}</strong><small>{location.district}</small></span><Navigation size={16} />
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {modal === "pause" && (
+              <div className="pause-content">
+                <div className="pause-profile">
+                  <CharacterPortrait characterId={player.characterId} />
+                  <div><small>NIVEAU {level} · {character.title}</small><h3>{character.name}</h3><p>Jour {player.day} · {formatCredits(player.credits)}</p></div>
+                </div>
+                <div className="pause-actions">
+                  <button className="button button-primary" onClick={() => setModal(null)}><Play size={17} /> Reprendre l’aventure</button>
+                  <button className="button button-secondary" onClick={saveNow}><Save size={17} /> Sauvegarder maintenant</button>
+                  <button className="button button-secondary" onClick={returnHome}><Home size={17} /> Retour à l’accueil</button>
+                </div>
+                {!confirmReset ? (
+                  <button className="text-danger" onClick={() => setConfirmReset(true)}>Réinitialiser la partie</button>
+                ) : (
+                  <div className="reset-confirm"><p>Cette action effacera ta progression locale.</p><div><button onClick={() => setConfirmReset(false)}>Annuler</button><button onClick={resetGame}>Confirmer la réinitialisation</button></div></div>
+                )}
+              </div>
+            )}
+
+            {modal === "rest" && (
+              <div className="dialogue-content rest-content">
+                <div className="dialogue-icon"><Home size={30} /></div>
+                <h3>Une pause bien méritée ?</h3>
+                <p>Ta chambre t’attend à Akwa. Dormir jusqu’au lendemain restaure ton énergie et ton moral.</p>
+                <div className="reward-row"><span><Zap size={16} /> +30 énergie</span><span><Sparkles size={16} /> +15 moral</span></div>
+                <button className="button button-primary button-full" onClick={handleRest}>Dormir jusqu’à demain <ArrowRight size={17} /></button>
+              </div>
+            )}
+
+            {modal === "airport" && (
+              <div className="airport-content">
+                <p className="modal-intro">Ton premier aéroport est ouvert comme horizon. Les voyages internationaux arrivent dans la prochaine étape.</p>
+                <div className="destination-grid">
+                  <div><span>FR</span><h4>Paris</h4><p>Nouvelles opportunités</p><small>À débloquer</small></div>
+                  <div><span>JP</span><h4>Tokyo</h4><p>Technologie & culture</p><small>À débloquer</small></div>
+                </div>
+                <button className="button button-secondary button-full" onClick={() => setModal(null)}>Continuer à Douala</button>
+              </div>
+            )}
+
+            {modal === "career" && <CareerModal player={player} onResult={(result) => applyResult(result)} />}
+
+            {modal === "social" && (
+              <SocialModal
+                key={`${socialPerson}-${socialRestaurant}`}
+                player={player}
+                initialPerson={socialPerson}
+                restaurant={socialRestaurant}
+                onResult={(result) => { applyResult(result); }}
+              />
+            )}
+
+            {modal === "mission" && (
+              <MissionModal
+                context={missionContext}
+                player={player}
+                onAccept={handleAcceptMission}
+                onPickup={handlePickup}
+                onComplete={handleCompleteMission}
+                onWaypoint={() => setWaypoint(missionContext === "marche" ? "aicha" : "marche")}
+                onSocial={() => openSocial("aicha")}
+                onClose={() => setModal(null)}
+              />
+            )}
+
+            {modal === "dialogue" && dialogue && (
+              <div className="dialogue-content">
+                <div className="dialogue-icon"><MapPin size={30} /></div>
+                <h3>{dialogue.title}</h3>
+                <p>{dialogue.text}</p>
+                <button className="button button-primary button-full" onClick={() => setModal(null)}>C’est compris <Check size={17} /></button>
+              </div>
+            )}
+          </ModalShell>
+        )}
+
+        {toast && <div className="game-toast"><Check size={17} /><span>{toast}</span></div>}
+      </div>
+    </main>
+  );
+}
+
+function getModalTitle(modal: ModalType, dialogue: Dialogue | null, socialRestaurant: boolean) {
+  if (modal === "shop") return "Maison & Mode";
+  if (modal === "inventory") return "Inventaire";
+  if (modal === "map") return "Carte de Douala";
+  if (modal === "pause") return "Pause";
+  if (modal === "rest") return "Résidence Wouri";
+  if (modal === "airport") return "Destinations";
+  if (modal === "career") return "Agence Emploi";
+  if (modal === "social") return socialRestaurant ? "Maquis du Wouri" : "Vie sociale";
+  if (modal === "mission") return "Mission express";
+  return dialogue?.title ?? "Douala";
+}
+
+function getModalEyebrow(modal: ModalType, dialogue: Dialogue | null, missionContext: MissionContext, socialRestaurant: boolean, inventoryCount: number) {
+  if (modal === "shop") return "BOUTIQUE · BONANJO";
+  if (modal === "inventory") return `${inventoryCount} ARTICLE(S)`;
+  if (modal === "map") return "QUARTIERS & REPÈRES";
+  if (modal === "pause") return "TON AVENTURE";
+  if (modal === "rest") return "AKWA · TA MAISON";
+  if (modal === "airport") return "VOYAGES · BIENTÔT";
+  if (modal === "career") return "CARRIÈRE · FORMATIONS · PROMOTIONS";
+  if (modal === "social") return socialRestaurant ? "RESTAURANT · RELATIONS" : "AMIS · SORTIES · ÉVÉNEMENTS";
+  if (modal === "mission") return missionContext === "marche" ? "MARCHÉ CENTRAL" : "STUDIO NOMAD · AÏCHA";
+  return dialogue?.eyebrow;
+}
+
+function MissionModal({ context, player, onAccept, onPickup, onComplete, onWaypoint, onSocial, onClose }: {
+  context: MissionContext;
+  player: PlayerState;
+  onAccept: () => void;
+  onPickup: () => void;
+  onComplete: () => void;
+  onWaypoint: () => void;
+  onSocial: () => void;
+  onClose: () => void;
+}) {
+  if (context === "marche") {
+    return (
+      <div className="dialogue-content">
+        <div className="dialogue-icon"><Package size={30} /></div>
+        <h3>Un colis pour Aïcha</h3>
+        <p>Un colis portant le logo du Studio Nomad t’attend. Prends-le pour démarrer ta livraison.</p>
+        <div className="reward-row"><span><Wallet size={16} /> Récompense · 3 000 cr</span><span><Clock size={16} /> +1 heure</span></div>
+        <button className="button button-primary button-full" onClick={onPickup}>Prendre le colis <ArrowRight size={17} /></button>
+        <button className="text-button" onClick={onClose}>Plus tard</button>
+      </div>
+    );
+  }
+
+  if (player.mission.status === "toPickup") {
+    return (
+      <div className="dialogue-content">
+        <div className="dialogue-icon"><Navigation size={30} /></div>
+        <h3>Direction le Marché Central</h3>
+        <p>Le colis t’attend dans le quartier d’Akwa. Utilise la carte pour ajouter un repère si nécessaire.</p>
+        <button className="button button-primary button-full" onClick={onWaypoint}>Ajouter un repère <MapPin size={17} /></button>
+        <button className="text-button" onClick={onClose}>Fermer</button>
+      </div>
+    );
+  }
+
+  if (player.mission.status === "toDeliver") {
+    return (
+      <div className="dialogue-content">
+        <div className="dialogue-icon"><Package size={30} /></div>
+        <h3>Tu as le colis !</h3>
+        <p>Aïcha est prête à recevoir ta livraison. Cette mission consommera 10 points d’énergie.</p>
+        <div className="reward-row"><span><Wallet size={16} /> +{player.characterId === "malik" ? "3 300" : "3 000"} cr</span><span><Sparkles size={16} /> +5 réputation</span></div>
+        <button className="button button-primary button-full" onClick={onComplete}>Livrer le colis <Check size={17} /></button>
+        <button className="text-button" onClick={onClose}>Pas maintenant</button>
+      </div>
+    );
+  }
+
+  const completed = player.mission.status === "completed";
+  return (
+    <div className="dialogue-content mission-intro">
+      <div className="dialogue-icon"><Sparkles size={30} /></div>
+      <h3>{completed ? "Encore une livraison ?" : "Ta première mission à Douala"}</h3>
+      <p>{completed ? "Aïcha a une autre livraison pour toi. Repars du Studio Nomad et rapporte +3 000 crédits." : "Aïcha a besoin d’un colis livré au Marché Central. C’est simple, rapide et rémunéré !"}</p>
+      <div className="mission-steps"><span><b>1</b> Accepter</span><i /><span><b>2</b> Récupérer</span><i /><span><b>3</b> Livrer</span></div>
+      <div className="reward-row"><span><Wallet size={16} /> {player.characterId === "malik" ? "3 300" : "3 000"} cr</span><span><Sparkles size={16} /> +60 XP</span></div>
+      <button className="button button-primary button-full" onClick={onAccept}>{completed ? "Reprendre une livraison" : "Accepter la mission"} <ArrowRight size={17} /></button>
+      <button className="shop-social-button" onClick={onSocial}><Users size={16} /> Prendre des nouvelles d’Aïcha <ArrowRight size={15} /></button>
+    </div>
+  );
+}
+
+function ModalShell({ title, eyebrow, onClose, children }: { title: string; eyebrow?: string; onClose: () => void; children: ReactNode }) {
+  return (
+    <div className="modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
+      <section className="game-modal" role="dialog" aria-modal="true" aria-label={title}>
+        <header className="modal-header"><div><small>{eyebrow}</small><h2>{title}</h2></div><button onClick={onClose} aria-label="Fermer"><X size={20} /></button></header>
+        <div className="modal-body">{children}</div>
+      </section>
+    </div>
+  );
+}
+
+function MobileControls({ onMove, onAction, nearby }: { onMove: (x: number, y: number) => void; onAction: () => void; nearby: NearbyInfo | null }) {
+  const [knob, setKnob] = useState({ x: 0, y: 0 });
+  const baseRef = useRef<HTMLDivElement>(null);
+
+  const update = (event: ReactPointerEvent<HTMLDivElement>) => {
+    const rect = baseRef.current?.getBoundingClientRect();
+    if (!rect) return;
+    const rawX = event.clientX - (rect.left + rect.width / 2);
+    const rawY = event.clientY - (rect.top + rect.height / 2);
+    const length = Math.hypot(rawX, rawY) || 1;
+    const max = 42;
+    const scale = Math.min(1, max / length);
+    const x = rawX * scale;
+    const y = rawY * scale;
+    setKnob({ x, y });
+    onMove(x / max, y / max);
+  };
+
+  const release = () => {
+    setKnob({ x: 0, y: 0 });
+    onMove(0, 0);
+  };
+
+  return (
+    <div className="mobile-controls">
+      <div
+        ref={baseRef}
+        className="joystick"
+        onPointerDown={(event) => { event.currentTarget.setPointerCapture(event.pointerId); update(event); }}
+        onPointerMove={(event) => { if (event.currentTarget.hasPointerCapture(event.pointerId)) update(event); }}
+        onPointerUp={release}
+        onPointerCancel={release}
+        aria-label="Joystick de déplacement"
+      ><span style={{ transform: `translate(${knob.x}px, ${knob.y}px)` }} /></div>
+      <button className={`mobile-action ${nearby ? "active" : ""}`} onClick={onAction} disabled={!nearby}>
+        <Navigation size={22} /><span>{nearby ? nearby.action : "Interagir"}</span>
+      </button>
+    </div>
+  );
+}
+

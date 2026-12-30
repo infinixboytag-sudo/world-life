@@ -1,0 +1,103 @@
+export type CharacterId = "amara" | "malik" | "noah";
+export type ItemSlot = "top" | "shoes" | "bag" | "accessory" | "mission";
+export type MissionStatus = "available" | "toPickup" | "toDeliver" | "completed";
+export type SocialActivity = "talk" | "outing" | "event";
+export type SocialPersonId = "kevin" | "lea" | "aicha";
+
+export interface CareerState {
+  jobId: string | null;
+  rank: number;
+  shifts: number;
+}
+
+export interface JobDefinition {
+  id: string;
+  name: string;
+  company: string;
+  description: string;
+  baseSalary: number;
+  requiredLevel: number;
+  requiredSkill?: string;
+  energyCost: number;
+  interview: {
+    question: string;
+    answers: Array<{ id: string; text: string; correct: boolean }>;
+  };
+}
+
+export interface TrainingDefinition {
+  id: string;
+  name: string;
+  description: string;
+  cost: number;
+  minutes: number;
+  xp: number;
+  energyCost: number;
+}
+
+export interface Position {
+  x: number;
+  y: number;
+}
+
+export interface PlayerState {
+  version: 1;
+  characterId: CharacterId;
+  credits: number;
+  energy: number;
+  mood: number;
+  reputation: number;
+  xp: number;
+  day: number;
+  minutes: number;
+  inventory: string[];
+  equipped: string[];
+  mission: {
+    status: MissionStatus;
+    completedCount: number;
+  };
+  career: CareerState;
+  skills: string[];
+  relationships: Record<SocialPersonId, number>;
+  position: Position;
+}
+
+export interface CharacterDefinition {
+  id: CharacterId;
+  name: string;
+  title: string;
+  description: string;
+  perkName: string;
+  perkDescription: string;
+  colors: {
+    background: string;
+    accent: string;
+    skin: string;
+    hair: string;
+    outfit: string;
+    secondary: string;
+  };
+}
+
+export interface CatalogItem {
+  id: string;
+  name: string;
+  description: string;
+  price: number;
+  slot: ItemSlot;
+  color: string;
+  icon: string;
+  shop: boolean;
+}
+
+export interface NearbyInfo {
+  id: string;
+  name: string;
+  action: string;
+}
+
+export interface ActionResult {
+  state: PlayerState;
+  message: string;
+  ok: boolean;
+}
