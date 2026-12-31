@@ -84,3 +84,12 @@ Le document mentionne Supabase. Le projet utilise désormais **Neon** (via Verce
   - s1 dit « Parle à Aïcha » mais son objectif ne compte que la livraison : l'étape de discussion n'est pas imposée.
   - d2 : la clé `district:deido:remede` correspond au code, mais n'a pas été vérifiée jusqu'au bout dans le navigateur (achat réel à la pharmacie de Deido).
   - Compteurs du bus et de la livraison non vérifiés en partie de jeu complète.
+
+## Lot 2 — personnages et s1 (ajouts)
+
+- Personnages : `PERSONNAGES.md` (fiches détaillées d'Amara, Malik, Noah, d'Aïcha, Kevin, Léa et des PNJ récurrents).
+- Dialogues par palier de relation (`SOCIAL_LINES` dans `game/data.ts`, affichés dans le menu social). Chaque discussion passe à la réplique suivante du palier.
+- s1 « Première livraison » : la livraison exige désormais une discussion avec Aïcha depuis le dialogue de livraison (condition `requires`, comptée depuis le lancement de la mission). La livraison est refusée sans discussion.
+- Correction : la récompense de s1 n'ajoute plus de crédits en plus du paiement de la livraison (3 000 cr versés une seule fois ; XP et réputation conservés).
+- Vérifié sur un serveur local : livraison refusée sans discussion, puis succès après discussion, paiement unique, s2 débloquée.
+- Limite : la progression de carrière (c1) a été testée avec un rang fixé à 2, pas par le travail.

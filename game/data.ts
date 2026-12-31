@@ -138,6 +138,37 @@ export const ITEM_BY_ID = Object.fromEntries(CATALOG.map((item) => [item.id, ite
 export const CHARACTER_BY_ID = Object.fromEntries(CHARACTERS.map((character) => [character.id, character])) as Record<CharacterId, CharacterDefinition>;
 export const JOB_BY_ID = Object.fromEntries(JOBS.map((job) => [job.id, job])) as Record<string, JobDefinition>;
 export const TRAINING_BY_ID = Object.fromEntries(TRAININGS.map((training) => [training.id, training])) as Record<string, TrainingDefinition>;
+// Lines spoken to the player, by relationship tier (below 20, 20–49, 50–79, 80 and above).
+// Talking several times rotates through the lines of the current tier.
+export const SOCIAL_TIERS = ["Connaissance", "Ami", "Ami proche", "Amitié solide"] as const;
+export const SOCIAL_LINES: Record<SocialPersonId, string[][]> = {
+  aicha: [
+    ["« Ah, tu es le livreur dont on m’a parlé ? Ponctuel, j’espère. »", "« Le Studio Nomad, c’est d’abord de la rigueur. Le reste viendra. »"],
+    ["« Tu as l’œil. Regarde la lumière sur le mur du marché, c’est une photo qui attend. »", "« Quand un client hésite, ne vends pas la robe. Vends l’envie de la porter. »"],
+    ["« Je te confie un projet pour l’exposition. Tu me montres ce que tu vaux. »", "« Tu as tenu parole sur chaque livraison. C’est rare à Bonanjo. »"],
+    ["« Ensemble, on peut ouvrir un atelier à Akwa. Ta marque, mon réseau. »", "« Dans dix ans, on parlera de notre studio comme d’une référence de Douala. »"],
+  ],
+  kevin: [
+    ["« Salut, tu es nouveau sur la place ? Ici, tout le monde se connaît. »", "« Si tu cherches un bon plan, demande-moi. Je connais chaque arrêt de bus. »"],
+    ["« Le bus de Deido est souvent en retard le matin, pars tôt. »", "« Tu as vu le trafic sur la route ? Les cars s’arrêtent n’importe où. »"],
+    ["« Tu sais, si on a un problème dans la rue, je suis là. Pas besoin de te battre. »", "« Un ami, c’est quelqu’un qui te prévient avant que ça tourne mal. »"],
+    ["« Viens, on fait un tour au marché. Je te présente tout le monde. »", "« Un jour, on montera un petit projet ensemble, toi et moi. »"],
+  ],
+  lea: [
+    ["« Tu t’habilles comme quelqu’un qui va au travail. Pas mal, mais tu peux mieux faire. »", "« Bonanjo, c’est la vitrine. Il faut savoir s’y montrer. »"],
+    ["« Il y a une boutique à Akwa qui fait des pièces superbes. Je te l’ai notée. »", "« Ta veste est bien. Essaie avec la casquette Wouri, ça change tout. »"],
+    ["« On devrait sortir ensemble un soir. Un vrai dîner, pas juste un café. »", "« Tu as du goût. Ça se voit, même dans ton sac. »"],
+    ["« Je prépare un défilé de quartier. Tu veux être dans les coulisses avec moi ? »", "« Franchement, tu es la personne à qui je fais le plus confiance pour un avis. »"],
+  ],
+};
+
+export function socialTierIndex(relationship: number) {
+  if (relationship >= 80) return 3;
+  if (relationship >= 50) return 2;
+  if (relationship >= 20) return 1;
+  return 0;
+}
+
 export const SOCIAL_PERSON_BY_ID = Object.fromEntries(SOCIAL_PEOPLE.map((person) => [person.id, person])) as Record<SocialPersonId, { id: SocialPersonId; name: string; role: string; color: string }>;
 
 export const VEHICLES: VehicleDefinition[] = [
@@ -286,7 +317,7 @@ export const BUS_PATH_Y = 735;
 
 // Missions: story chapter 1 runs in order; daily, career and social missions are taken from the board.
 export const MISSIONS: MissionDefinition[] = [
-  { id: "s1", kind: "story", title: "Première livraison", description: "Parle à Aïcha, récupère le colis au Marché Central et livre-le au Studio Nomad.", place: "Studio Nomad · Marché Central", goal: { stat: "counter:delivery", target: 1 }, reward: { credits: 3000, xp: 60, reputation: 5 }, difficulty: 1 },
+  { id: "s1", kind: "story", title: "Première livraison", description: "Parle à Aïcha, récupère le colis au Marché Central et livre-le au Studio Nomad.", place: "Studio Nomad · Marché Central", goal: { stat: "counter:delivery", target: 1 }, requires: [{ stat: "counter:social:aicha:talk", target: 1 }], reward: { credits: 0, xp: 60, reputation: 5 }, difficulty: 1 },
   { id: "s2", kind: "story", title: "Premier poste", description: "Passe un entretien à l’Agence Emploi et décroche ton premier poste.", place: "Agence Emploi · Bonanjo", goal: { stat: "job", target: 1 }, reward: { credits: 1500, xp: 40 }, difficulty: 1 },
   { id: "s3", kind: "story", title: "Découvrir Deido", description: "Prends le bus jusqu’à Deido et choisis une option à la pharmacie.", place: "Pharmacie de Deido", goal: { stat: "counter:district:deido", target: 1 }, reward: { credits: 1000, xp: 30 }, difficulty: 2 },
   { id: "s4", kind: "story", title: "Premier véhicule", description: "Achète un vélo ou une moto à l’arrêt de bus.", place: "Arrêt de bus · Place du Wouri", goal: { stat: "vehicles", target: 1 }, reward: { credits: 1000, xp: 30 }, difficulty: 2 },

@@ -10,10 +10,10 @@ import GameCanvas, { type GameCanvasHandle } from "./GameCanvas";
 import CharacterPortrait from "./CharacterPortrait";
 import CareerModal from "./CareerModal";
 import SocialModal from "./SocialModal";
-import { CATALOG, CHARACTER_BY_ID, ITEM_BY_ID, JOB_BY_ID, LOCATIONS } from "@/game/data";
+import { CATALOG, CHARACTER_BY_ID, ITEM_BY_ID, JOB_BY_ID, LOCATIONS, MISSION_BY_ID } from "@/game/data";
 import { getJobSalary } from "@/game/career";
 import { BUS, BUS_STOPS, BUS_STOP_BY_ID, DISTRICT_SCENES, ENCOUNTER_SCRIPTS, MAX_ACTIVE_MISSIONS, MAX_SKILL_LEVEL, MISSIONS, VEHICLES, FUEL_PRICE, REPAIR_PRICE } from "@/game/data";
-import { evaluateMissions, featuredMission, missionProgress, startMission, withCounter } from "@/game/missions";
+import { evaluateMissions, featuredMission, missionProgress, requirementsMet, startMission, withCounter } from "@/game/missions";
 import { sfx, setMuted, speak, startAmbient } from "@/game/sfx";
 import {
   acceptMission, completeMission, equipItem, formatCredits, formatTime,
@@ -326,7 +326,15 @@ export default function GameScreen({ initialState, onExit, onReset }: GameScreen
 
   const handleAcceptMission = () => applyResult(acceptMission(playerRef.current), true);
   const handlePickup = () => applyResult(pickupPackage(playerRef.current), true);
-  const handleCompleteMission = () => applyResult(withCounter(completeMission(playerRef.current), "delivery"), true);
+  const handleCompleteMission = () => {
+    // The delivery waits for the talk with Aïcha (step s1 requirement).
+    const current = playerRef.current;
+    if (!requirementsMet(current, MISSION_BY_ID.s1, current.missions.s1)) {
+      showToast("Parle d’abord à Aïcha avant de livrer le colis.");
+      return;
+    }
+    applyResult(withCounter(completeMission(current), "delivery"), true);
+  };
   const handleStartMission = (missionId: string) => applyResult(startMission(playerRef.current, missionId));
   const handleRest = () => applyResult(restAtHome(playerRef.current), true);
 
@@ -941,9 +949,10 @@ function MissionModal({ context, player, onAccept, onPickup, onComplete, onWaypo
       <div className="dialogue-content">
         <div className="dialogue-icon"><Package size={30} /></div>
         <h3>Tu as le colis !</h3>
-        <p>Aïcha est prête à recevoir ta livraison. Cette mission consommera 10 points d’énergie.</p>
+        <p>Aïcha attend ta livraison. Parle-lui d’abord, puis remets le colis. Cette mission consommera 10 points d’énergie.</p>
         <div className="reward-row"><span><Wallet size={16} /> +{player.characterId === "malik" ? "3 300" : "3 000"} cr</span><span><Sparkles size={16} /> +5 réputation</span></div>
         <button className="button button-primary button-full" onClick={onComplete}>Livrer le colis <Check size={17} /></button>
+        <button className="shop-social-button" onClick={onSocial}><Users size={16} /> Prendre des nouvelles d’Aïcha <ArrowRight size={15} /></button>
         <button className="text-button" onClick={onClose}>Pas maintenant</button>
       </div>
     );

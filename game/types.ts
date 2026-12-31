@@ -172,11 +172,14 @@ export interface MissionDefinition {
   description: string;
   place: string;
   goal: { stat: MissionStat; target: number };
+  // Extra conditions that must also be met, counted from the moment the mission started.
+  requires?: Array<{ stat: MissionStat; target: number }>;
   reward: { credits: number; xp: number; reputation?: number };
   difficulty: 1 | 2 | 3;
 }
 
 export interface MissionProgress {
+  requireBases?: number[];
   status: "available" | "active" | "success" | "failed";
   base?: number;
   day?: number;

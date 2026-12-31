@@ -1,5 +1,5 @@
 import { MAX_ACTIVE_MISSIONS, MISSIONS, MISSION_BY_ID } from "./data";
-import type { ActionResult, MissionDefinition, PlayerState } from "./types";
+import type { ActionResult, MissionDefinition, MissionProgress, PlayerState } from "./types";
 
 // Current value of a mission statistic. Counters are incremented by actions (trips, visits, outings).
 export function statValue(state: PlayerState, stat: string) {
@@ -21,6 +21,19 @@ export function missionProgress(state: PlayerState, mission: MissionDefinition) 
   const current = statValue(state, mission.goal.stat);
   if (!RELATIVE_STATS(mission.goal.stat)) return Math.min(current, mission.goal.target);
   return Math.min(Math.max(0, current - (progress?.base ?? 0)), mission.goal.target);
+}
+
+// Extra conditions (e.g. talking to Aïcha before delivering) count from the start of the mission.
+export function requirementsMet(state: PlayerState, mission: MissionDefinition, progress: MissionProgress | undefined) {
+  return (mission.requires ?? []).every((req, i) => {
+    const current = statValue(state, req.stat);
+    const base = progress?.requireBases?.[i] ?? 0;
+    return Math.max(0, current - base) >= req.target;
+  });
+}
+
+export function requireBasesFor(state: PlayerState, mission: MissionDefinition) {
+  return (mission.requires ?? []).map((req) => statValue(state, req.stat));
 }
 
 export function activeMissionCount(state: PlayerState) {
@@ -51,7 +64,7 @@ export function startMission(state: PlayerState, missionId: string): ActionResul
       ...state,
       missions: {
         ...state.missions,
-        [missionId]: { status: "active", base: statValue(state, mission.goal.stat), day: state.day },
+        [missionId]: { status: "active", base: statValue(state, mission.goal.stat), requireBases: requireBasesFor(state, mission), day: state.day },
       },
     },
     message: `Mission acceptée : ${mission.title}.`,
@@ -71,7 +84,7 @@ export function evaluateMissions(state: PlayerState): { state: PlayerState; comp
 
     if (mission.kind === "story") {
       if (progress.status === "available" && previousStoryDone) {
-        progress = { status: "active", base: statValue(next, mission.goal.stat), day: next.day };
+        progress = { status: "active", base: statValue(next, mission.goal.stat), requireBases: requireBasesFor(next, mission), day: next.day };
       }
     } else if (progress.day !== undefined && progress.day !== next.day) {
       // A new day: unfinished daily missions expire, finished ones are offered again.
@@ -79,7 +92,7 @@ export function evaluateMissions(state: PlayerState): { state: PlayerState; comp
       else if (mission.kind === "daily" && progress.status !== "available") progress = { status: "available" };
     }
 
-    if (progress.status === "active" && missionProgress({ ...next, missions: { ...next.missions, [mission.id]: progress } }, mission) >= mission.goal.target) {
+    if (progress.status === "active" && missionProgress({ ...next, missions: { ...next.missions, [mission.id]: progress } }, mission) >= mission.goal.target && requirementsMet(next, mission, progress)) {
       progress = { ...progress, status: "success" };
       next = {
         ...next,

@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { CalendarDays, MessageCircle, Sparkles, Utensils, Users, Wallet } from "lucide-react";
-import { SOCIAL_PEOPLE, SOCIAL_PERSON_BY_ID } from "@/game/data";
+import { SOCIAL_LINES, SOCIAL_PEOPLE, SOCIAL_PERSON_BY_ID, SOCIAL_TIERS, socialTierIndex } from "@/game/data";
 import { eatAtRestaurant } from "@/game/logic";
 import { withCounter } from "@/game/missions";
 import { relationshipLabel, socialize, SOCIAL_ACTIVITIES } from "@/game/career";
@@ -19,6 +19,11 @@ export default function SocialModal({ player, initialPerson, restaurant = false,
   const [personId, setPersonId] = useState<SocialPersonId>(initialPerson);
   const person = SOCIAL_PERSON_BY_ID[personId];
   const relationship = player.relationships[personId] ?? 0;
+  // The line depends on the relationship tier; each talk moves on to the next line of that tier.
+  const tier = socialTierIndex(relationship);
+  const talks = player.counters[`social:${personId}:talk`] ?? 0;
+  const lines = SOCIAL_LINES[personId][tier];
+  const line = lines[talks % lines.length];
 
   return (
     <div className="social-content">
@@ -42,6 +47,11 @@ export default function SocialModal({ player, initialPerson, restaurant = false,
         <div className="relationship-avatar" style={{ background: person.color }}>{person.name.charAt(0)}</div>
         <div className="relationship-info"><small>{person.role}</small><h3>{person.name}</h3><p>{relationshipLabel(relationship)} · {relationship}/100</p><div className="mission-progress"><span style={{ width: `${relationship}%`, background: person.color }} /></div></div>
         <Users size={25} />
+      </div>
+
+      <div className="social-line" style={{ margin: "10px 0", padding: "12px 14px", borderRadius: 12, border: `1px solid ${person.color}`, background: "rgba(255,255,255,0.04)" }}>
+        <small style={{ color: person.color, fontWeight: 700, letterSpacing: 1 }}>{SOCIAL_TIERS[tier].toUpperCase()}</small>
+        <p style={{ margin: "6px 0 0", fontStyle: "italic" }}>{line}</p>
       </div>
 
       <div className="social-activities">
