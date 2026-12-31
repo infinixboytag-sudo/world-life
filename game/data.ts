@@ -1,4 +1,4 @@
-import type { CatalogItem, CharacterDefinition, CharacterId, JobDefinition, SocialPersonId, TrainingDefinition, VehicleDefinition } from "./types";
+import type { BusStop, CatalogItem, CharacterDefinition, CharacterId, JobDefinition, SocialPersonId, TrainingDefinition, VehicleDefinition } from "./types";
 
 export const CHARACTERS: CharacterDefinition[] = [
   {
@@ -37,6 +37,8 @@ export const CATALOG: CatalogItem[] = [
   { id: "sac-bonanjo", name: "Sac Bonanjo", description: "Un sac compact avec une touche turquoise.", price: 1200, slot: "bag", color: "#2a9d8f", icon: "bag", shop: true },
   { id: "veste-bonanjo", name: "Veste Bonanjo", description: "Une veste corail pour les soirées en ville.", price: 2500, slot: "top", color: "#e76f51", icon: "jacket", shop: true },
   { id: "lunettes-horizon", name: "Lunettes Horizon", description: "Des lunettes noires, prêtes pour le grand large.", price: 950, slot: "accessory", color: "#1d3557", icon: "glasses", shop: true },
+  { id: "baton-marche", name: "Bâton de marche", description: "Un bâton solide pour se défendre sans blesser. Bonus de riposte léger.", price: 800, slot: "weapon", color: "#8d5524", icon: "stick", shop: true },
+  { id: "pistolet-impulsion", name: "Pistolet à impulsion", description: "Arme non létale stylisée : étourdit l’agresseur quelques secondes. Bonus de riposte fort.", price: 6000, slot: "weapon", color: "#2b2d42", icon: "pistol", shop: true },
   { id: "colis-express", name: "Colis express", description: "Le colis à livrer à Aïcha au Studio Nomad.", price: 0, slot: "mission", color: "#d98e32", icon: "package", shop: false },
 ];
 
@@ -139,19 +141,33 @@ export const TRAINING_BY_ID = Object.fromEntries(TRAININGS.map((training) => [tr
 export const SOCIAL_PERSON_BY_ID = Object.fromEntries(SOCIAL_PEOPLE.map((person) => [person.id, person])) as Record<SocialPersonId, { id: SocialPersonId; name: string; role: string; color: string }>;
 
 export const VEHICLES: VehicleDefinition[] = [
-  { id: "velo", name: "Vélo", description: "Rapide en ville, sans carburant.", price: 15000, speedMultiplier: 1.6, color: "#80ed99" },
-  { id: "moto", name: "Moto", description: "Très rapide. Plus chère, plus de liberté.", price: 60000, speedMultiplier: 2.3, color: "#e76f51" },
+  { id: "velo", name: "Vélo", description: "Rapide en ville, sans carburant. S’use vite sur les pistes.", price: 15000, speedMultiplier: 1.6, color: "#80ed99", needsFuel: false, fuelPer1000: 0, wearPer1000: 0.15 },
+  { id: "moto", name: "Moto", description: "Très rapide, mais consomme de l’essence.", price: 60000, speedMultiplier: 2.3, color: "#e76f51", needsFuel: true, fuelPer1000: 0.8, wearPer1000: 0.3 },
 ];
 export const VEHICLE_BY_ID = Object.fromEntries(VEHICLES.map((vehicle) => [vehicle.id, vehicle])) as Record<string, VehicleDefinition>;
 
-// Bus line: the stop is in the centre; a ride drops the player next to a destination.
+// Bus line: passengers board at a stop and ride to another stop on the same line.
 export const BUS = {
-  fare: 150,
-  minutes: 15,
-  destinations: ["emploi", "boutique", "maison", "restaurant", "marche", "bonamoussadi", "deido"] as const,
+  baseFare: 150,
+  extraStopFare: 75,
+  minutesPerStop: 5,
 };
+export const FUEL_PRICE = 120; // credits per fuel point
+export const REPAIR_PRICE = 150; // credits per condition point
+export const MAX_SKILL_LEVEL = 10;
 
-export const WORLD = { width: 2640, height: 1400 };
+// Bus line in order along the city: the stops are on the avenue or the sidewalk.
+export const BUS_STOPS: BusStop[] = [
+  { id: "stop-bonanjo", name: "Arrêt Bonanjo", district: "Bonanjo", x: 760, y: 640 },
+  { id: "stop-centre", name: "Arrêt Place du Wouri", district: "Centre", x: 1000, y: 820 },
+  { id: "stop-akwa", name: "Arrêt Akwa", district: "Akwa", x: 560, y: 1150 },
+  { id: "stop-route", name: "Arrêt Route de l’Ouest", district: "Route de l’Ouest", x: 2300, y: 640 },
+  { id: "stop-bonamoussadi", name: "Arrêt Bonamoussadi", district: "Bonamoussadi", x: 2980, y: 640 },
+  { id: "stop-deido", name: "Arrêt Deido", district: "Deido", x: 4560, y: 640 },
+];
+export const BUS_STOP_BY_ID = Object.fromEntries(BUS_STOPS.map((stop) => [stop.id, stop])) as Record<string, BusStop>;
+
+export const WORLD = { width: 5000, height: 1400 };
 export const START_POSITION = { x: 1100, y: 580 };
 export const MISSION_REWARD = 3000;
 export const MISSION_XP = 60;
@@ -165,7 +181,8 @@ export const LOCATIONS = [
   { id: "maison", name: "Résidence Wouri", district: "Akwa", x: 450, y: 1120 },
   { id: "marche", name: "Marché Central", district: "Akwa", x: 1500, y: 1100 },
   { id: "aeroport", name: "Aéroport international", district: "Douala", x: 1790, y: 1100 },
-  { id: "bonamoussadi", name: "Marché de Bonamoussadi", district: "Bonamoussadi", x: 2280, y: 540 },
-  { id: "deido", name: "Pharmacie de Deido", district: "Deido", x: 2280, y: 1110 },
-  { id: "bus", name: "Arrêt de bus", district: "Centre", x: 1000, y: 820 },
+  { id: "bonamoussadi", name: "Marché de Bonamoussadi", district: "Bonamoussadi", x: 2980, y: 540 },
+  { id: "deido", name: "Pharmacie de Deido", district: "Deido", x: 4460, y: 1110 },
+  { id: "station", name: "Station du Wouri", district: "Route de l’Ouest", x: 2310, y: 530 },
+  { id: "garage", name: "Garage de Deido", district: "Deido", x: 4820, y: 1110 },
 ] as const;

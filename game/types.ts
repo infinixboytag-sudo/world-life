@@ -1,5 +1,7 @@
 export type CharacterId = "amara" | "malik" | "noah";
-export type ItemSlot = "top" | "shoes" | "bag" | "accessory" | "mission";
+export type ItemSlot = "top" | "shoes" | "bag" | "accessory" | "weapon" | "mission";
+export type DriveStat = "driving" | "defense";
+export type EncounterChoice = "pay" | "talk" | "weapon" | "flee";
 export type MissionStatus = "available" | "toPickup" | "toDeliver" | "completed";
 export type SocialActivity = "talk" | "outing" | "event";
 export type SocialPersonId = "kevin" | "lea" | "aicha";
@@ -54,6 +56,8 @@ export interface PlayerState {
   equipped: string[];
   vehicles: string[];
   vehicle: string | null;
+  vehicleState: Record<string, VehicleCondition>;
+  stats: Record<DriveStat, number>;
   mission: {
     status: MissionStatus;
     completedCount: number;
@@ -111,4 +115,20 @@ export interface VehicleDefinition {
   price: number;
   speedMultiplier: number;
   color: string;
+  needsFuel: boolean;
+  fuelPer1000: number;
+  wearPer1000: number;
+}
+
+export interface VehicleCondition {
+  fuel: number;
+  condition: number;
+}
+
+export interface BusStop {
+  id: string;
+  name: string;
+  district: string;
+  x: number;
+  y: number;
 }

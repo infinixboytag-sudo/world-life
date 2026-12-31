@@ -34,6 +34,9 @@ export function loadGame(): PlayerState | null {
       position: { ...initial.position, ...parsed.position },
       inventory: Array.isArray(parsed.inventory) ? parsed.inventory : initial.inventory,
       equipped: Array.isArray(parsed.equipped) ? parsed.equipped : initial.equipped,
+      vehicles: Array.isArray(parsed.vehicles) ? parsed.vehicles : initial.vehicles,
+      vehicleState: { ...initial.vehicleState, ...parsed.vehicleState },
+      stats: { ...initial.stats, ...parsed.stats },
     } as PlayerState;
   } catch {
     return null;

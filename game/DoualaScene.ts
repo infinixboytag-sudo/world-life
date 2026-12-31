@@ -1,6 +1,16 @@
 import * as Phaser from "phaser";
-import { CHARACTER_BY_ID, ITEM_BY_ID, LOCATIONS, VEHICLE_BY_ID, WORLD } from "./data";
+import { BUS_STOPS, CHARACTER_BY_ID, ITEM_BY_ID, LOCATIONS, VEHICLE_BY_ID, WORLD } from "./data";
+import { isVehicleOperational } from "./logic";
 import type { NearbyInfo, PlayerState } from "./types";
+
+// Road bands where a vehicle keeps its full speed; elsewhere it slows down.
+const onRoad = (x: number, y: number) => (y >= 620 && y <= 850) || (y >= 1130 && y <= 1300) || (x >= 920 && x <= 1080);
+
+// Walking distance (px) between street encounters, and the chance of one when reached.
+const ENCOUNTER_EVERY = 900;
+const ENCOUNTER_CHANCE = 0.35;
+// Distance (px) between two fuel/wear updates sent to the React state.
+const DRIVE_TICK = 300;
 
 interface Interactable {
   id: string;
@@ -46,6 +56,12 @@ export default class DoualaScene extends Phaser.Scene {
   public initialState!: PlayerState;
   public onInteraction: (id: string) => void = () => undefined;
   public onNearbyChange: (nearby: NearbyInfo | null) => void = () => undefined;
+  public onDrive: (pixels: number) => void = () => undefined;
+  public onEncounter: () => void = () => undefined;
+  private velocity = 0;
+  private driven = 0;
+  private walked = 0;
+  private operational = false;
 
   private state!: PlayerState;
   private player!: Phaser.GameObjects.Container;
@@ -98,12 +114,6 @@ export default class DoualaScene extends Phaser.Scene {
     ground.fillStyle(0xd8e6cf, 1).fillRect(0, 850, 890, 280);
     ground.fillStyle(0xd8e6cf, 1).fillRect(1120, 850, 880, 280);
 
-    // East districts: Bonamoussadi (north-east) and Deido (south-east, near the coast).
-    ground.fillStyle(0xd8e6cf, 1).fillRect(2000, 0, 640, 620);
-    ground.fillStyle(0xd8e6cf, 1).fillRect(2000, 850, 640, 280);
-    ground.fillStyle(0x8fc9a3, 1).fillRect(2060, 60, 180, 150);
-    ground.fillStyle(0x59636e, 1).fillRect(2000, 0, 60, 650);
-
     // Sidewalks sit below the roads, giving the city a clear 2.5D structure.
     ground.fillStyle(0xeee7d8, 1).fillRect(0, 620, WORLD.width, 230);
     ground.fillStyle(0xeee7d8, 1).fillRect(890, 0, 230, WORLD.height);
@@ -155,18 +165,33 @@ export default class DoualaScene extends Phaser.Scene {
     this.addBuilding(ground, 1320, 850, 360, 180, "#80ed99", "#2a9d8f", "MARCHÉ CENTRAL");
     this.addBuilding(ground, 1660, 880, 260, 180, "#a5d8ff", "#6c8ebf", "AÉROPORT");
 
-    this.addBuilding(ground, 2120, 300, 320, 180, "#ffb703", "#d99a2b", "MARCHÉ BONAMOUSSADI");
-    this.addBuilding(ground, 2120, 880, 320, 170, "#80ed99", "#2a9d8f", "PHARMACIE DEIDO");
+    // Bonamoussadi (north-east) and Deido (south-east): separate districts, far from the centre.
+    ground.fillStyle(0xd8e6cf, 1).fillRect(2600, 0, 800, 620);
+    ground.fillStyle(0xd8e6cf, 1).fillRect(2600, 850, 800, 280);
+    ground.fillStyle(0xd8e6cf, 1).fillRect(4300, 0, 700, 620);
+    ground.fillStyle(0xd8e6cf, 1).fillRect(4300, 850, 700, 280);
+    // Wild grass and open fields between districts: no buildings, only trees.
+    ground.fillStyle(0x9ccf8f, 0.55).fillRect(2000, 0, 600, 620);
+    ground.fillStyle(0x9ccf8f, 0.55).fillRect(3400, 0, 900, 620);
+    ground.fillStyle(0x9ccf8f, 0.55).fillRect(2000, 850, 600, 280);
+    ground.fillStyle(0x9ccf8f, 0.55).fillRect(3400, 850, 900, 280);
+    // Sidewalk kerbs along the route de l’Ouest.
+    ground.fillStyle(0xeee7d8, 1).fillRect(2000, 620, 3000, 230);
 
-    this.addTree(ground, 2100, 560, 0.95);
-    this.addTree(ground, 2560, 1000, 1.0);
-    this.addTree(ground, 2100, 1060, 0.8);
-    this.addPalm(ground, 2480, 1300, 0.95);
+    this.addBuilding(ground, 2200, 300, 220, 170, "#f4a261", "#c77d3f", "STATION DU WOURI");
+    this.addBuilding(ground, 2820, 300, 320, 180, "#ffb703", "#d99a2b", "MARCHÉ BONAMOUSSADI");
+    this.addBuilding(ground, 4300, 880, 320, 170, "#80ed99", "#2a9d8f", "PHARMACIE DEIDO");
+    this.addBuilding(ground, 4680, 880, 260, 170, "#6c8ebf", "#4a6a9a", "GARAGE DE DEIDO");
 
-    this.add.text(2480, 420, "BONAMOUSSADI", { fontFamily: "Arial", fontSize: "16px", color: "#f4f1e8", fontStyle: "bold" })
+    [[2100, 560], [2500, 1000], [3300, 1040], [3700, 560], [4200, 1020], [4950, 560]].forEach(([x, y], i) => this.addTree(ground, x, y, 0.9 + (i % 3) * 0.1));
+    [[2350, 1300], [3600, 1300], [4900, 1300]].forEach(([x, y]) => this.addPalm(ground, x, y, 0.95));
+
+    this.add.text(3300, 330, "BONAMOUSSADI", { fontFamily: "Arial", fontSize: "16px", color: "#f4f1e8", fontStyle: "bold" })
       .setOrigin(0.5).setAlpha(0.5).setDepth(1);
-    this.add.text(2440, 1010, "DEIDO", { fontFamily: "Arial", fontSize: "16px", color: "#f4f1e8", fontStyle: "bold" })
+    this.add.text(4470, 835, "DEIDO", { fontFamily: "Arial", fontSize: "16px", color: "#f4f1e8", fontStyle: "bold" })
       .setOrigin(0.5).setAlpha(0.5).setDepth(1);
+    this.add.text(3000, 1010, "ROUTE DE L’OUEST · BROUSSE", { fontFamily: "Arial", fontSize: "14px", color: "#0b1220", fontStyle: "bold" })
+      .setOrigin(0.5).setAlpha(0.35).setDepth(1);
 
     this.addTree(ground, 180, 560, 1.1);
     this.addTree(ground, 850, 600, 0.9);
@@ -226,14 +251,18 @@ export default class DoualaScene extends Phaser.Scene {
   }
 
   private createInteractables() {
-    this.interactables = LOCATIONS.map((location) => ({
-      id: location.id,
-      name: location.name,
-      action: location.id === "aicha" ? "Parler" : location.id === "boutique" ? "Entrer" : location.id === "maison" ? "Se reposer" : location.id === "kevin" ? "Vie sociale" : location.id === "emploi" ? "Postuler" : location.id === "restaurant" ? "Manger" : location.id === "bus" ? "Prendre le bus" : "Explorer",
-      x: location.x,
-      y: location.y,
-      radius: 105,
-    }));
+    const stopItems = BUS_STOPS.map((stop) => ({ id: stop.id, name: stop.name, action: "Prendre le bus", x: stop.x, y: stop.y, radius: 120 }));
+    this.interactables = [
+      ...LOCATIONS.map((location) => ({
+        id: location.id,
+        name: location.name,
+        action: location.id === "aicha" ? "Parler" : location.id === "boutique" ? "Entrer" : location.id === "maison" ? "Se reposer" : location.id === "kevin" ? "Vie sociale" : location.id === "emploi" ? "Postuler" : location.id === "restaurant" ? "Manger" : location.id === "station" ? "Faire le plein" : location.id === "garage" ? "Réviser" : "Explorer",
+        x: location.x,
+        y: location.y,
+        radius: 105,
+      })),
+      ...stopItems,
+    ];
 
     const markerData: Record<string, { text: string; color: number }> = {
       aicha: { text: "!", color: 0xf4d35e },
@@ -244,9 +273,11 @@ export default class DoualaScene extends Phaser.Scene {
       maison: { text: "H", color: 0x6c63ff },
       marche: { text: "!", color: 0xf4d35e },
       aeroport: { text: "P", color: 0xa5d8ff },
-      bus: { text: "B", color: 0x80ed99 },
+      station: { text: "E", color: 0xf4a261 },
+      garage: { text: "R", color: 0x6c8ebf },
       bonamoussadi: { text: "i", color: 0xffb703 },
       deido: { text: "i", color: 0x80ed99 },
+      ...Object.fromEntries(BUS_STOPS.map((stop) => [stop.id, { text: "B", color: 0x80ed99 }])),
     };
     Object.entries(markerData).forEach(([id, data], index) => {
       const item = this.interactables.find((interactable) => interactable.id === id);
@@ -469,7 +500,9 @@ export default class DoualaScene extends Phaser.Scene {
   public syncState(state: PlayerState) {
     this.state = state;
     if (!this.player) return;
+    this.operational = isVehicleOperational(state);
     if (state.vehicle !== this.vehicleId) this.setVehicleVisual(state.vehicle);
+    this.vehicleVisual?.setAlpha(this.operational ? 1 : 0.45);
     if (this.signature() !== this.playerSignature) {
       this.rebuildPlayerVisual();
       this.playerSignature = this.signature();
@@ -586,20 +619,45 @@ export default class DoualaScene extends Phaser.Scene {
       const length = Math.hypot(dx, dy) || 1;
       dx /= length;
       dy /= length;
-      const speed = 245 * (this.vehicleId && VEHICLE_BY_ID[this.vehicleId] ? VEHICLE_BY_ID[this.vehicleId].speedMultiplier : 1);
-      const nextX = this.player.x + dx * speed * (delta / 1000);
-      const nextY = this.player.y + dy * speed * (delta / 1000);
+      // Vehicles accelerate gradually, are faster on roads, and stop working when broken down.
+      const vehicle = this.operational && this.vehicleId ? VEHICLE_BY_ID[this.vehicleId] : null;
+      const multiplier = vehicle ? vehicle.speedMultiplier : 1;
+      const offRoadFactor = vehicle && !onRoad(this.player.x, this.player.y) ? 0.6 : 1;
+      const maxSpeed = 245 * multiplier * offRoadFactor;
+      this.velocity = Phaser.Math.Linear(this.velocity, maxSpeed, Math.min(1, (vehicle ? 2.2 : 12) * (delta / 1000)));
+      const step = this.velocity * (delta / 1000);
+      const nextX = this.player.x + dx * step;
+      const nextY = this.player.y + dy * step;
+      const startX = this.player.x;
+      const startY = this.player.y;
       if (this.canMove(nextX, this.player.y)) this.player.x = nextX;
       if (this.canMove(this.player.x, nextY)) this.player.y = nextY;
+      const travelled = distance(startX, startY, this.player.x, this.player.y);
+      if (vehicle) {
+        this.driven += travelled;
+        if (this.driven >= DRIVE_TICK) {
+          this.onDrive(this.driven);
+          this.driven = 0;
+        }
+      } else {
+        this.walked += travelled;
+        if (this.walked >= ENCOUNTER_EVERY) {
+          this.walked = 0;
+          if (Math.random() < ENCOUNTER_CHANCE) this.onEncounter();
+        }
+      }
       if (dx < -0.1) this.facingLeft = true;
       if (dx > 0.1) this.facingLeft = false;
       if (this.playerVisual) {
         this.playerVisual.y = Math.sin(time / 75) * 2;
         this.playerVisual.setScale(this.facingLeft ? -1.08 : 1.08, 1.08);
       }
-    } else if (this.playerVisual) {
-      this.playerVisual.y = 0;
-      this.playerVisual.setScale(this.facingLeft ? -1.08 : 1.08, 1.08);
+    } else {
+      this.velocity = 0;
+      if (this.playerVisual) {
+        this.playerVisual.y = 0;
+        this.playerVisual.setScale(this.facingLeft ? -1.08 : 1.08, 1.08);
+      }
     }
 
     this.refreshNearby();

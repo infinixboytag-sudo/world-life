@@ -3,8 +3,8 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { PointerEvent as ReactPointerEvent, ReactNode } from "react";
 import {
-  ArrowRight, Briefcase, Check, Clock, Globe2, Home, Map, MapPin, Navigation,
-  Pause, Package, Play, Save, Shirt, ShoppingBag, Sparkles, Users, Wallet, X, Zap,
+  ArrowRight, Briefcase, Check, Clock, Fuel, Gauge, Globe2, Home, Map, MapPin, Navigation,
+  Pause, Package, Play, Save, Shield, Shirt, ShoppingBag, Sparkles, Swords, Users, Wallet, Wrench, X, Zap,
 } from "lucide-react";
 import GameCanvas, { type GameCanvasHandle } from "./GameCanvas";
 import CharacterPortrait from "./CharacterPortrait";
@@ -12,19 +12,26 @@ import CareerModal from "./CareerModal";
 import SocialModal from "./SocialModal";
 import { CATALOG, CHARACTER_BY_ID, ITEM_BY_ID, JOB_BY_ID, LOCATIONS } from "@/game/data";
 import { getJobSalary } from "@/game/career";
-import { BUS, LOCATIONS as PLACES, VEHICLES } from "@/game/data";
+import { BUS, BUS_STOPS, BUS_STOP_BY_ID, MAX_SKILL_LEVEL, VEHICLES, FUEL_PRICE, REPAIR_PRICE } from "@/game/data";
 import {
   acceptMission, completeMission, equipItem, formatCredits, formatTime,
   levelFromXp, pickupPackage, purchaseItem, restAtHome,
-  buyVehicle,
-  equipVehicle,
-  takeBus,
+  buyVehicle, equipVehicle, takeBus, busFare, driveDistance, isVehicleOperational,
+  refuelVehicle, repairVehicle, availableSkillPoints, spendSkillPoint, resolveEncounter,
+  vehicleCondition, encounterWeaponBonus,
 } from "@/game/logic";
 import { clearGame, saveGame } from "@/game/save";
 import { getSyncId } from "@/game/cloud";
-import type { ActionResult, NearbyInfo, PlayerState, SocialPersonId } from "@/game/types";
+import type { ActionResult, DriveStat, EncounterChoice, NearbyInfo, PlayerState, SocialPersonId } from "@/game/types";
 
-type ModalType = "inventory" | "shop" | "map" | "pause" | "mission" | "rest" | "airport" | "career" | "social" | "transport" | "dialogue" | null;
+type ModalType = "inventory" | "shop" | "map" | "pause" | "mission" | "rest" | "airport" | "career" | "social" | "transport" | "upkeep" | "skills" | "encounter" | "dialogue" | null;
+type UpkeepMode = "fuel" | "repair";
+
+const ENCOUNTERS = [
+  { title: "Un jeune te bloque le passage", text: "Il sourit trop fort et demande ta monnaie. Ses copains observent de loin." },
+  { title: "Un vendeur insiste", text: "Il veut te vendre un téléphone « presque neuf » et te suit sur trois mètres." },
+  { title: "Un type à moto", text: "Il frôle ton épaule en passant et tente de t’arracher ton sac." },
+];
 type MissionContext = "aicha" | "marche";
 
 interface GameScreenProps {
@@ -50,6 +57,9 @@ export default function GameScreen({ initialState, onExit, onReset }: GameScreen
   const [socialPerson, setSocialPerson] = useState<SocialPersonId>("kevin");
   const [socialRestaurant, setSocialRestaurant] = useState(false);
   const [dialogue, setDialogue] = useState<Dialogue | null>(null);
+  const [transportStop, setTransportStop] = useState<string>(BUS_STOPS[1].id);
+  const [upkeepMode, setUpkeepMode] = useState<UpkeepMode>("fuel");
+  const [encounter, setEncounter] = useState<{ title: string; text: string } | null>(null);
   const [toast, setToast] = useState("");
   const [confirmReset, setConfirmReset] = useState(false);
   const [syncCode, setSyncCode] = useState<string | null>(null);
@@ -109,8 +119,22 @@ export default function GameScreen({ initialState, onExit, onReset }: GameScreen
     setModal("social");
   };
 
+  const openUpkeep = (mode: UpkeepMode) => {
+    setUpkeepMode(mode);
+    setModal("upkeep");
+  };
+
+  const openTransport = (stopId: string) => {
+    setTransportStop(stopId);
+    setModal("transport");
+  };
+
   const handleInteraction = (id: string) => {
     const current = playerRef.current;
+    if (id.startsWith("stop-")) {
+      openTransport(id);
+      return;
+    }
     switch (id) {
       case "aicha":
         if (current.mission.status === "toPickup") {
@@ -157,8 +181,14 @@ export default function GameScreen({ initialState, onExit, onReset }: GameScreen
       case "aeroport":
         openModal("airport");
         break;
-      case "bus":
-        openModal("transport");
+      case "station":
+        openUpkeep("fuel");
+        break;
+      case "garage":
+        openUpkeep("repair");
+        break;
+      case "skills":
+        openModal("skills");
         break;
       case "bonamoussadi":
         openDialogue({
@@ -199,6 +229,9 @@ export default function GameScreen({ initialState, onExit, onReset }: GameScreen
       } else if (key === "i") {
         event.preventDefault();
         openModal("inventory");
+      } else if (key === "c") {
+        event.preventDefault();
+        openModal("skills");
       } else if (key === "m") {
         event.preventDefault();
         openModal("map");
@@ -260,10 +293,40 @@ export default function GameScreen({ initialState, onExit, onReset }: GameScreen
   const handleRest = () => applyResult(restAtHome(playerRef.current), true);
 
   const handleBus = (destinationId: string) => {
-    const result = takeBus(playerRef.current, destinationId);
+    const result = takeBus(playerRef.current, transportStop, destinationId);
     if (result.ok) gameRef.current?.moveTo(result.state.position.x, result.state.position.y);
     applyResult(result, true);
   };
+
+  // Driving: the scene reports distance; fuel and wear follow it.
+  const handleDrive = (pixels: number) => {
+    const current = playerRef.current;
+    const next = driveDistance(current, pixels);
+    if (isVehicleOperational(current) && !isVehicleOperational(next)) {
+      showToast("Ton véhicule est en panne. Fais le plein à la station ou va à la révision.");
+    }
+    persist(next);
+  };
+
+  const handleEncounter = () => {
+    const pick = ENCOUNTERS[Math.floor(Math.random() * ENCOUNTERS.length)];
+    setEncounter(pick);
+    setModal("encounter");
+  };
+
+  const handleEncounterChoice = (choice: EncounterChoice) => {
+    const roll = Math.floor(Math.random() * 100);
+    const result = resolveEncounter(playerRef.current, choice, roll);
+    setEncounter(null);
+    applyResult(result, true);
+  };
+
+  const handleUpkeep = (vehicleId: string, mode: UpkeepMode) => {
+    const current = playerRef.current;
+    applyResult(mode === "fuel" ? refuelVehicle(current, vehicleId) : repairVehicle(current, vehicleId));
+  };
+
+  const handleSkill = (stat: DriveStat) => applyResult(spendSkillPoint(playerRef.current, stat));
 
   const handleVehicle = (vehicleId: string) => {
     const current = playerRef.current;
@@ -303,6 +366,8 @@ export default function GameScreen({ initialState, onExit, onReset }: GameScreen
         state={player}
         onInteraction={handleInteraction}
         onNearbyChange={setNearby}
+        onDrive={handleDrive}
+        onEncounter={handleEncounter}
       />
 
       <div className="game-hud">
@@ -324,6 +389,7 @@ export default function GameScreen({ initialState, onExit, onReset }: GameScreen
           <div className="hud-buttons">
             <button onClick={() => openModal("career")} title="Carrière et formations" aria-label="Ouvrir la carrière"><Briefcase size={19} /></button>
             <button onClick={() => openSocial("kevin")} title="Vie sociale" aria-label="Ouvrir la vie sociale"><Users size={19} /></button>
+            <button onClick={() => openModal("skills")} title="Compétences (C)" aria-label="Ouvrir les compétences"><Gauge size={19} />{availableSkillPoints(player) > 0 && <span>{availableSkillPoints(player)}</span>}</button>
             <button onClick={() => openModal("inventory")} title="Inventaire (I)" aria-label="Ouvrir l’inventaire"><ShoppingBag size={19} /><span>I</span></button>
             <button onClick={() => openModal("map")} title="Carte (M)" aria-label="Ouvrir la carte"><Map size={19} /><span>M</span></button>
             <button onClick={() => openModal("pause")} title="Pause (Échap)" aria-label="Ouvrir le menu pause"><Pause size={19} /></button>
@@ -346,7 +412,7 @@ export default function GameScreen({ initialState, onExit, onReset }: GameScreen
         </aside>
 
         <div className="hud-level"><span>NIVEAU {level}</span><div><i style={{ width: `${player.xp % 100}%` }} /></div><small>{player.xp % 100}/100 XP</small></div>
-        <div className="desktop-controls"><span><kbd>ZQSD</kbd> / flèches pour marcher</span><span><kbd>E</kbd> interagir</span><span><kbd>I</kbd> inventaire</span><span><kbd>M</kbd> carte</span></div>
+        <div className="desktop-controls"><span><kbd>ZQSD</kbd> / flèches pour marcher</span><span><kbd>E</kbd> interagir</span><span><kbd>I</kbd> inventaire</span><span><kbd>C</kbd> compétences</span><span><kbd>M</kbd> carte</span></div>
 
         {nearby && !modal && (
           <div className="interaction-prompt">
@@ -368,32 +434,39 @@ export default function GameScreen({ initialState, onExit, onReset }: GameScreen
             eyebrow={getModalEyebrow(modal, dialogue, missionContext, socialRestaurant, player.inventory.length)}
             onClose={() => setModal(null)}
           >
-            {modal === "transport" && (
+            {modal === "transport" && (() => {
+              const origin = BUS_STOP_BY_ID[transportStop];
+              const atStop = origin && Math.hypot(player.position.x - origin.x, player.position.y - origin.y) <= 160;
+              return (
               <>
                 <div className="modal-balance"><Wallet size={17} /><span>Ton portefeuille</span><strong>{formatCredits(player.credits)}</strong></div>
-                <h3 className="transport-heading">Bus</h3>
-                <p className="modal-intro">Une course coûte {formatCredits(BUS.fare)} et dure {BUS.minutes} minutes. Le bus t’amène près de la destination choisie.</p>
+                <h3 className="transport-heading">Bus · {origin?.name}</h3>
+                <p className="modal-intro">
+                  {atStop ? "Tu es à l’arrêt. " : "Tu dois être à l’arrêt pour monter. "}
+                  Le bus coûte {formatCredits(BUS.baseFare)} pour le premier arrêt, puis {formatCredits(BUS.extraStopFare)} par arrêt supplémentaire. Compte {BUS.minutesPerStop} minutes par arrêt.
+                </p>
                 <div className="transport-list">
-                  {BUS.destinations.map((id) => {
-                    const place = PLACES.find((location) => location.id === id);
+                  {BUS_STOPS.filter((stop) => stop.id !== transportStop).map((stop) => {
+                    const trip = busFare(transportStop, stop.id);
                     return (
-                      <button key={id} className="transport-row" onClick={() => handleBus(id)} disabled={player.credits < BUS.fare}>
-                        <span>{place?.name ?? id}</span>
-                        <small>{formatCredits(BUS.fare)} · {BUS.minutes} min</small>
+                      <button key={stop.id} className="transport-row" onClick={() => handleBus(stop.id)} disabled={!atStop || player.credits < trip.fare}>
+                        <span>{stop.name}</span>
+                        <small>{formatCredits(trip.fare)} · {trip.minutes} min · {trip.stops} arrêt(s)</small>
                       </button>
                     );
                   })}
                 </div>
                 <h3 className="transport-heading">Véhicules</h3>
-                <p className="modal-intro">Un véhicule acheté rejoint ton garage et roule plus vite. Clique sur un véhicule possédé pour le garer ou le reprendre.</p>
+                <p className="modal-intro">Un véhicule acheté rejoint ton garage. Clique sur un véhicule possédé pour le garer ou le reprendre. Il faut de l’essence et de l’entretien pour rouler.</p>
                 <div className="transport-list">
                   {VEHICLES.map((vehicle) => {
                     const owned = player.vehicles.includes(vehicle.id);
                     const active = player.vehicle === vehicle.id;
+                    const condition = vehicleCondition(player, vehicle.id);
                     return (
                       <button key={vehicle.id} className={`transport-row ${active ? "owned" : ""}`} onClick={() => handleVehicle(vehicle.id)}>
                         <span>{vehicle.name} · {vehicle.description}</span>
-                        <small>{active ? "Équipé" : owned ? "Reprendre" : `Acheter · ${formatCredits(vehicle.price)}`}</small>
+                        <small>{active ? "Équipé" : owned ? `Reprendre · état ${Math.round(condition.condition)}%` : `Acheter · ${formatCredits(vehicle.price)}`}</small>
                       </button>
                     );
                   })}
@@ -401,6 +474,75 @@ export default function GameScreen({ initialState, onExit, onReset }: GameScreen
                 {player.vehicle && (
                   <button className="shop-social-button" onClick={() => applyResult(equipVehicle(playerRef.current, null))}>Marcher à pied</button>
                 )}
+              </>
+              );
+            })()}
+
+            {modal === "upkeep" && (
+              <>
+                <div className="modal-balance"><Wallet size={17} /><span>Ton portefeuille</span><strong>{formatCredits(player.credits)}</strong></div>
+                {upkeepMode === "fuel" ? (
+                  <p className="modal-intro">Station du Wouri · le plein coûte {FUEL_PRICE} cr par point d’essence et prend 5 minutes.</p>
+                ) : (
+                  <p className="modal-intro">Garage de Deido · la révision coûte {REPAIR_PRICE} cr par point d’état et prend 1 heure.</p>
+                )}
+                <div className="transport-list">
+                  {player.vehicles.length === 0 && <p className="modal-intro">Tu ne possèdes aucun véhicule.</p>}
+                  {player.vehicles.map((id) => {
+                    const vehicle = VEHICLES.find((item) => item.id === id);
+                    if (!vehicle) return null;
+                    if (upkeepMode === "fuel" && !vehicle.needsFuel) {
+                      return <div key={id} className="transport-row"><span>{vehicle.name}</span><small>N’utilise pas d’essence</small></div>;
+                    }
+                    const condition = vehicleCondition(player, id);
+                    const value = upkeepMode === "fuel" ? condition.fuel : condition.condition;
+                    return (
+                      <button key={id} className="transport-row" onClick={() => handleUpkeep(id, upkeepMode)}>
+                        <span>{vehicle.name} · {upkeepMode === "fuel" ? "Essence" : "État"} {Math.round(value)}%</span>
+                        <small>{upkeepMode === "fuel" ? "Faire le plein" : "Réviser"}</small>
+                      </button>
+                    );
+                  })}
+                </div>
+              </>
+            )}
+
+            {modal === "skills" && (
+              <>
+                <div className="modal-balance"><Gauge size={17} /><span>Points disponibles</span><strong>{availableSkillPoints(player)}</strong></div>
+                <p className="modal-intro">Chaque niveau donne un point. La conduite réduit l’usure et la consommation de 5 % par point. La défense améliore tes chances dans la rue.</p>
+                <div className="transport-list">
+                  {([
+                    ["driving", "Conduite", Fuel],
+                    ["defense", "Défense", Shield],
+                  ] as const).map(([stat, label, Icon]) => (
+                    <button key={stat} className="transport-row" onClick={() => handleSkill(stat)} disabled={availableSkillPoints(player) <= 0 || player.stats[stat] >= MAX_SKILL_LEVEL}>
+                      <span><Icon size={15} /> {label}</span>
+                      <small>{player.stats[stat]} / {MAX_SKILL_LEVEL} · +1</small>
+                    </button>
+                  ))}
+                </div>
+              </>
+            )}
+
+            {modal === "encounter" && encounter && (
+              <>
+                <p className="modal-intro"><strong>{encounter.title}.</strong> {encounter.text}</p>
+                <div className="transport-list">
+                  <button className="transport-row" onClick={() => handleEncounterChoice("pay")}>
+                    <span>Donner 300 cr</span><small>Tu perds de l’argent et du moral</small>
+                  </button>
+                  <button className="transport-row" onClick={() => handleEncounterChoice("talk")}>
+                    <span>Parler calmement</span><small>Dépend de ta réputation ({player.reputation}%)</small>
+                  </button>
+                  <button className="transport-row" onClick={() => handleEncounterChoice("weapon")}>
+                    <span><Swords size={15} /> Riposter (non létal)</span>
+                    <small>{encounterWeaponBonus(player) > 0 ? `Arme équipée · bonus +${encounterWeaponBonus(player)}` : "Sans arme : chances réduites"} · Défense {player.stats.defense}</small>
+                  </button>
+                  <button className="transport-row" onClick={() => handleEncounterChoice("flee")}>
+                    <span>Fuir</span><small>Tu peux perdre un peu d’argent</small>
+                  </button>
+                </div>
               </>
             )}
 
@@ -581,7 +723,10 @@ export default function GameScreen({ initialState, onExit, onReset }: GameScreen
 
 function getModalTitle(modal: ModalType, dialogue: Dialogue | null, socialRestaurant: boolean) {
   if (modal === "shop") return "Maison & Mode";
-  if (modal === "transport") return "Arrêt de bus";
+  if (modal === "transport") return "Ligne de bus";
+  if (modal === "upkeep") return "Entretien";
+  if (modal === "skills") return "Compétences";
+  if (modal === "encounter") return "Dans la rue";
   if (modal === "inventory") return "Inventaire";
   if (modal === "map") return "Carte de Douala";
   if (modal === "pause") return "Pause";
@@ -596,6 +741,9 @@ function getModalTitle(modal: ModalType, dialogue: Dialogue | null, socialRestau
 function getModalEyebrow(modal: ModalType, dialogue: Dialogue | null, missionContext: MissionContext, socialRestaurant: boolean, inventoryCount: number) {
   if (modal === "shop") return "BOUTIQUE · BONANJO";
   if (modal === "transport") return "BUS · VÉHICULES · TRAJETS";
+  if (modal === "upkeep") return "ESSENCE · RÉVISION";
+  if (modal === "skills") return "CONDUITE · DÉFENSE";
+  if (modal === "encounter") return "RENCONTRE";
   if (modal === "inventory") return `${inventoryCount} ARTICLE(S)`;
   if (modal === "map") return "QUARTIERS & REPÈRES";
   if (modal === "pause") return "TON AVENTURE";

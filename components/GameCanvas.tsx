@@ -19,10 +19,12 @@ interface GameCanvasProps {
   state: PlayerState;
   onInteraction: (id: string) => void;
   onNearbyChange: (nearby: NearbyInfo | null) => void;
+  onDrive: (pixels: number) => void;
+  onEncounter: () => void;
 }
 
 const GameCanvas = forwardRef<GameCanvasHandle, GameCanvasProps>(function GameCanvas(
-  { initialState, state, onInteraction, onNearbyChange },
+  { initialState, state, onInteraction, onNearbyChange, onDrive, onEncounter },
   ref,
 ) {
   const parentRef = useRef<HTMLDivElement>(null);
@@ -30,9 +32,13 @@ const GameCanvas = forwardRef<GameCanvasHandle, GameCanvasProps>(function GameCa
   const sceneRef = useRef<DoualaScene | null>(null);
   const interactionRef = useRef(onInteraction);
   const nearbyRef = useRef(onNearbyChange);
+  const driveRef = useRef(onDrive);
+  const encounterRef = useRef(onEncounter);
 
   useEffect(() => { interactionRef.current = onInteraction; }, [onInteraction]);
   useEffect(() => { nearbyRef.current = onNearbyChange; }, [onNearbyChange]);
+  useEffect(() => { driveRef.current = onDrive; }, [onDrive]);
+  useEffect(() => { encounterRef.current = onEncounter; }, [onEncounter]);
 
   useImperativeHandle(ref, () => ({
     interact: () => sceneRef.current?.interactNearest(),
@@ -54,6 +60,8 @@ const GameCanvas = forwardRef<GameCanvasHandle, GameCanvasProps>(function GameCa
       scene.initialState = initialState;
       scene.onInteraction = (id) => interactionRef.current(id);
       scene.onNearbyChange = (nearby) => nearbyRef.current(nearby);
+      scene.onDrive = (pixels) => driveRef.current(pixels);
+      scene.onEncounter = () => encounterRef.current();
       sceneRef.current = scene;
 
       game = new Phaser.Game({

@@ -28,8 +28,8 @@ Non encore implémenté : autres villes, transports (hors voiture), véhicules p
 ### Lot 1 — Douala vivante (priorité)
 
 **Tranche 1 livrée :** arrêt de bus central (trajet payant vers Agence Emploi, Maison & Mode, Résidence, Maquis, Marché), achat et équipement du vélo et de la moto, vitesse selon le véhicule, véhicule visible sous le personnage. Testée au navigateur.
-**Tranche 2 livrée :** quartiers Bonamoussadi (nord-est, marché) et Deido (sud-est, pharmacie près de la mer), avec un bâtiment interactif chacun. Le monde passe de 2000 à 2640 px de large. Les deux quartiers sont desservis par le bus (150 cr, 15 min). Testée au navigateur (marche vers l’est, rendu des bâtiments).
-**Reste du lot :** bus avec vrais arrêts sur le trajet, entretien des véhicules. Les bâtiments des nouveaux quartiers n’offrent pour l’instant qu’un dialogue d’ambiance, sans gain.
+**Tranche 2 livrée :** quartiers Bonamoussadi et Deido très éloignés (monde de 5000 px), séparés par la Route de l’Ouest et de la brousse. Arrêts de bus réels sur la ligne (6 arrêts, tarif 150 cr + 75 cr par arrêt supplémentaire, 5 min par arrêt, il faut être à l’arrêt pour monter). Conduite : accélération progressive, vitesse réduite hors route, essence (moto) et usure. Station du Wouri (plein) et Garage de Deido (révision). Points : un par niveau, à répartir entre Conduite et Défense (touche C). Rencontres de rue non létales : donner, parler, riposter avec un bâton ou un pistolet à impulsion stylisé, fuir. Logique testée en script ; interface testée au navigateur sans erreur.
+**Reste du lot :** trafic et collisions avec les autres véhicules, animation du trajet en bus, équilibrage des rencontres, bâtiments des nouveaux quartiers avec un vrai effet (pour l’instant dialogue d’ambiance).
 **Hypothèse retenue :** achat plutôt que location (point 2 ci-dessous).
 - Quartiers : Akwa, Bonanjo, Bonamoussadi, Deido, avec leurs bâtiments interactifs.
 - Transports publics : bus et minibus, avec arrêts, ticket et trajet payant.
