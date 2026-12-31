@@ -1,5 +1,6 @@
 "use client";
 
+import { useState } from "react";
 import { ArrowRight, Globe2, MapPin, Play, Sparkles, Wallet } from "lucide-react";
 import CityIllustration from "./CityIllustration";
 import CharacterPortrait from "./CharacterPortrait";
@@ -11,10 +12,20 @@ interface HomeScreenProps {
   save: PlayerState | null;
   onStart: () => void;
   onContinue: () => void;
+  onRestore: (code: string) => Promise<string | null>;
 }
 
-export default function HomeScreen({ save, onStart, onContinue }: HomeScreenProps) {
+export default function HomeScreen({ save, onStart, onContinue, onRestore }: HomeScreenProps) {
   const savedCharacter = save ? CHARACTER_BY_ID[save.characterId] : null;
+  const [code, setCode] = useState("");
+  const [restoreError, setRestoreError] = useState<string | null>(null);
+  const [restoring, setRestoring] = useState(false);
+
+  const submitRestore = async () => {
+    setRestoring(true);
+    setRestoreError(await onRestore(code));
+    setRestoring(false);
+  };
 
   return (
     <main className="home-screen">
@@ -67,6 +78,27 @@ export default function HomeScreen({ save, onStart, onContinue }: HomeScreenProp
               <span className="save-status">Sauvegarde locale</span>
             </div>
           )}
+
+          <form
+            className="restore-form"
+            onSubmit={(event) => { event.preventDefault(); if (code.trim()) submitRestore(); }}
+          >
+            <label htmlFor="restore-code">Restaurer ma progression sur cet appareil</label>
+            <div>
+              <input
+                id="restore-code"
+                value={code}
+                onChange={(event) => setCode(event.target.value)}
+                placeholder="Code de synchronisation"
+                autoComplete="off"
+                spellCheck={false}
+              />
+              <button type="submit" className="button button-secondary" disabled={restoring || !code.trim()}>
+                {restoring ? "Recherche…" : "Restaurer"}
+              </button>
+            </div>
+            {restoreError && <p className="restore-error" role="alert">{restoreError}</p>}
+          </form>
 
           <div className="hero-features">
             <span><strong>03</strong> personnages</span>

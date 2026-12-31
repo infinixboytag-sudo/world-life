@@ -5,7 +5,8 @@ import HomeScreen from "./HomeScreen";
 import CharacterSelection from "./CharacterSelection";
 import GameScreen from "./GameScreen";
 import { getInitialState } from "@/game/logic";
-import { clearGame, loadGame } from "@/game/save";
+import { clearGame, loadGame, saveGame } from "@/game/save";
+import { fetchCloudSave, isValidSyncId, setSyncId } from "@/game/cloud";
 import type { CharacterId, PlayerState } from "@/game/types";
 
 type Screen = "home" | "select" | "game";
@@ -39,6 +40,23 @@ export default function WorldLifeApp() {
     setScreen("game");
   };
 
+  // Restores the progression stored under a sync code, on this device.
+  const restoreFromCode = async (code: string): Promise<string | null> => {
+    if (!isValidSyncId(code)) return "Ce code n’est pas valide. Vérifie les caractères.";
+    try {
+      const cloud = await fetchCloudSave(code.trim());
+      if (!cloud) return "Aucune sauvegarde trouvée pour ce code.";
+      setSyncId(code);
+      saveGame(cloud);
+      setSave(cloud);
+      setGameState(cloud);
+      setScreen("game");
+      return null;
+    } catch {
+      return "Impossible de joindre la sauvegarde cloud. Réessaie plus tard.";
+    }
+  };
+
   const exitGame = () => {
     setSave(loadGame());
     setGameState(null);
@@ -60,5 +78,5 @@ export default function WorldLifeApp() {
     return <GameScreen initialState={gameState} onExit={exitGame} onReset={resetGame} />;
   }
 
-  return <HomeScreen save={save} onStart={() => setScreen("select")} onContinue={continueGame} />;
+  return <HomeScreen save={save} onStart={() => setScreen("select")} onContinue={continueGame} onRestore={restoreFromCode} />;
 }

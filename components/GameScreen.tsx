@@ -17,6 +17,7 @@ import {
   levelFromXp, pickupPackage, purchaseItem, restAtHome,
 } from "@/game/logic";
 import { clearGame, saveGame } from "@/game/save";
+import { getSyncId } from "@/game/cloud";
 import type { ActionResult, NearbyInfo, PlayerState, SocialPersonId } from "@/game/types";
 
 type ModalType = "inventory" | "shop" | "map" | "pause" | "mission" | "rest" | "airport" | "career" | "social" | "dialogue" | null;
@@ -47,6 +48,8 @@ export default function GameScreen({ initialState, onExit, onReset }: GameScreen
   const [dialogue, setDialogue] = useState<Dialogue | null>(null);
   const [toast, setToast] = useState("");
   const [confirmReset, setConfirmReset] = useState(false);
+  const [syncCode, setSyncCode] = useState<string | null>(null);
+  useEffect(() => { setSyncCode(getSyncId()); }, []);
 
   const character = CHARACTER_BY_ID[player.characterId];
   const level = levelFromXp(player.xp);
@@ -424,6 +427,12 @@ export default function GameScreen({ initialState, onExit, onReset }: GameScreen
                 <div className="pause-profile">
                   <CharacterPortrait characterId={player.characterId} />
                   <div><small>NIVEAU {level} · {character.title}</small><h3>{character.name}</h3><p>Jour {player.day} · {formatCredits(player.credits)}</p></div>
+                </div>
+                <div className="sync-code">
+                  <small>Code de synchronisation</small>
+                  <code>{syncCode ?? "indisponible"}</code>
+                  <p>Garde ce code pour retrouver ta progression sur un autre appareil. Ne le partage pas.</p>
+                  {syncCode && <button className="button button-secondary" onClick={() => navigator.clipboard?.writeText(syncCode)}>Copier le code</button>}
                 </div>
                 <div className="pause-actions">
                   <button className="button button-primary" onClick={() => setModal(null)}><Play size={17} /> Reprendre l’aventure</button>

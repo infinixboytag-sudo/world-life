@@ -1,4 +1,5 @@
 import { getInitialState } from "./logic";
+import { scheduleCloudSave } from "./cloud";
 import type { CharacterId, PlayerState } from "./types";
 
 export const SAVE_KEY = "world-life-save-v1";
@@ -11,6 +12,7 @@ export function saveGame(state: PlayerState) {
   } catch {
     // The game remains playable if storage is unavailable.
   }
+  scheduleCloudSave(state);
 }
 
 export function loadGame(): PlayerState | null {
