@@ -3,7 +3,7 @@
 import { forwardRef, useEffect, useImperativeHandle, useRef } from "react";
 import type { Game } from "phaser";
 import type DoualaScene from "@/game/DoualaScene";
-import type { NearbyInfo, PlayerState } from "@/game/types";
+import type { CrashKind, EncounterChoice, EncounterOutcome, NearbyInfo, PlayerState } from "@/game/types";
 
 export interface GameCanvasHandle {
   interact: () => void;
@@ -12,6 +12,9 @@ export interface GameCanvasHandle {
   getPosition: () => { x: number; y: number };
   setWaypoint: (id: string) => void;
   moveTo: (x: number, y: number) => void;
+  playBus: (stopIds: string[], onDone: () => void) => void;
+  playEncounter: (choice: EncounterChoice, outcome: EncounterOutcome, weapon: "fist" | "baton" | "pistolet", onDone: () => void) => void;
+  endEncounter: () => void;
 }
 
 interface GameCanvasProps {
@@ -21,10 +24,11 @@ interface GameCanvasProps {
   onNearbyChange: (nearby: NearbyInfo | null) => void;
   onDrive: (pixels: number) => void;
   onEncounter: () => void;
+  onCrash: (kind: CrashKind) => void;
 }
 
 const GameCanvas = forwardRef<GameCanvasHandle, GameCanvasProps>(function GameCanvas(
-  { initialState, state, onInteraction, onNearbyChange, onDrive, onEncounter },
+  { initialState, state, onInteraction, onNearbyChange, onDrive, onEncounter, onCrash },
   ref,
 ) {
   const parentRef = useRef<HTMLDivElement>(null);
@@ -34,11 +38,13 @@ const GameCanvas = forwardRef<GameCanvasHandle, GameCanvasProps>(function GameCa
   const nearbyRef = useRef(onNearbyChange);
   const driveRef = useRef(onDrive);
   const encounterRef = useRef(onEncounter);
+  const crashRef = useRef(onCrash);
 
   useEffect(() => { interactionRef.current = onInteraction; }, [onInteraction]);
   useEffect(() => { nearbyRef.current = onNearbyChange; }, [onNearbyChange]);
   useEffect(() => { driveRef.current = onDrive; }, [onDrive]);
   useEffect(() => { encounterRef.current = onEncounter; }, [onEncounter]);
+  useEffect(() => { crashRef.current = onCrash; }, [onCrash]);
 
   useImperativeHandle(ref, () => ({
     interact: () => sceneRef.current?.interactNearest(),
@@ -47,6 +53,9 @@ const GameCanvas = forwardRef<GameCanvasHandle, GameCanvasProps>(function GameCa
     getPosition: () => sceneRef.current?.getPosition() ?? initialState.position,
     setWaypoint: (id) => sceneRef.current?.setWaypoint(id),
     moveTo: (x, y) => sceneRef.current?.moveTo(x, y),
+    playBus: (stopIds, onDone) => sceneRef.current?.playBus(stopIds, onDone),
+    playEncounter: (choice, outcome, weapon, onDone) => sceneRef.current?.playEncounter(choice, outcome, weapon, onDone),
+    endEncounter: () => sceneRef.current?.endEncounter(),
   }), [initialState.position]);
 
   useEffect(() => {
@@ -62,6 +71,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, GameCanvasProps>(function GameCa
       scene.onNearbyChange = (nearby) => nearbyRef.current(nearby);
       scene.onDrive = (pixels) => driveRef.current(pixels);
       scene.onEncounter = () => encounterRef.current();
+      scene.onCrash = (kind) => crashRef.current(kind);
       sceneRef.current = scene;
 
       game = new Phaser.Game({

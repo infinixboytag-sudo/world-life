@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import type { PointerEvent as ReactPointerEvent, ReactNode } from "react";
 import {
   ArrowRight, Briefcase, Check, Clock, Fuel, Gauge, Globe2, Home, Map, MapPin, Navigation,
-  Pause, Package, Play, Save, Shield, Shirt, ShoppingBag, Sparkles, Swords, Users, Wallet, Wrench, X, Zap,
+  Pause, Package, Play, Save, Shield, Shirt, ShoppingBag, Sparkles, Swords, Users, Volume2, VolumeX, Wallet, Wrench, X, Zap,
 } from "lucide-react";
 import GameCanvas, { type GameCanvasHandle } from "./GameCanvas";
 import CharacterPortrait from "./CharacterPortrait";
@@ -12,26 +12,23 @@ import CareerModal from "./CareerModal";
 import SocialModal from "./SocialModal";
 import { CATALOG, CHARACTER_BY_ID, ITEM_BY_ID, JOB_BY_ID, LOCATIONS } from "@/game/data";
 import { getJobSalary } from "@/game/career";
-import { BUS, BUS_STOPS, BUS_STOP_BY_ID, MAX_SKILL_LEVEL, VEHICLES, FUEL_PRICE, REPAIR_PRICE } from "@/game/data";
+import { BUS, BUS_STOPS, BUS_STOP_BY_ID, DISTRICT_SCENES, ENCOUNTER_SCRIPTS, MAX_SKILL_LEVEL, VEHICLES, FUEL_PRICE, REPAIR_PRICE } from "@/game/data";
+import { sfx, setMuted, speak } from "@/game/sfx";
 import {
   acceptMission, completeMission, equipItem, formatCredits, formatTime,
   levelFromXp, pickupPackage, purchaseItem, restAtHome,
   buyVehicle, equipVehicle, takeBus, busFare, driveDistance, isVehicleOperational,
   refuelVehicle, repairVehicle, availableSkillPoints, spendSkillPoint, resolveEncounter,
-  vehicleCondition, encounterWeaponBonus,
+  vehicleCondition, encounterWeaponBonus, applyDistrictOption, applyCrash,
 } from "@/game/logic";
 import { clearGame, saveGame } from "@/game/save";
 import { getSyncId } from "@/game/cloud";
-import type { ActionResult, DriveStat, EncounterChoice, NearbyInfo, PlayerState, SocialPersonId } from "@/game/types";
+import type { ActionResult, CrashKind, DriveStat, EncounterChoice, EncounterScript, NearbyInfo, PlayerState, SocialPersonId } from "@/game/types";
 
-type ModalType = "inventory" | "shop" | "map" | "pause" | "mission" | "rest" | "airport" | "career" | "social" | "transport" | "upkeep" | "skills" | "encounter" | "dialogue" | null;
+type ModalType = "inventory" | "shop" | "map" | "pause" | "mission" | "rest" | "airport" | "career" | "social" | "transport" | "upkeep" | "skills" | "encounter" | "district" | "dialogue" | null;
 type UpkeepMode = "fuel" | "repair";
 
-const ENCOUNTERS = [
-  { title: "Un jeune te bloque le passage", text: "Il sourit trop fort et demande ta monnaie. Ses copains observent de loin." },
-  { title: "Un vendeur insiste", text: "Il veut te vendre un téléphone « presque neuf » et te suit sur trois mètres." },
-  { title: "Un type à moto", text: "Il frôle ton épaule en passant et tente de t’arracher ton sac." },
-];
+
 type MissionContext = "aicha" | "marche";
 
 interface GameScreenProps {
@@ -59,7 +56,12 @@ export default function GameScreen({ initialState, onExit, onReset }: GameScreen
   const [dialogue, setDialogue] = useState<Dialogue | null>(null);
   const [transportStop, setTransportStop] = useState<string>(BUS_STOPS[1].id);
   const [upkeepMode, setUpkeepMode] = useState<UpkeepMode>("fuel");
-  const [encounter, setEncounter] = useState<{ title: string; text: string } | null>(null);
+  const [encounterScript, setEncounterScript] = useState<EncounterScript | null>(null);
+  const [districtId, setDistrictId] = useState<string | null>(null);
+  const [districtReply, setDistrictReply] = useState<string | null>(null);
+  const [speech, setSpeech] = useState<{ speaker: string; text: string } | null>(null);
+  const speechTimer = useRef<number | null>(null);
+  const [muted, setMutedState] = useState(false);
   const [toast, setToast] = useState("");
   const [confirmReset, setConfirmReset] = useState(false);
   const [syncCode, setSyncCode] = useState<string | null>(null);
@@ -100,6 +102,19 @@ export default function GameScreen({ initialState, onExit, onReset }: GameScreen
   const openDialogue = (next: Dialogue) => {
     setDialogue(next);
     setModal("dialogue");
+    speak(next.text);
+  };
+
+  const showSpeech = (speaker: string, text: string) => {
+    setSpeech({ speaker, text });
+    if (speechTimer.current) window.clearTimeout(speechTimer.current);
+    speechTimer.current = window.setTimeout(() => setSpeech(null), 4500);
+  };
+
+  const toggleSound = () => {
+    const next = !muted;
+    setMutedState(next);
+    setMuted(next);
   };
 
   const openModal = (next: ModalType) => {
@@ -122,6 +137,16 @@ export default function GameScreen({ initialState, onExit, onReset }: GameScreen
   const openUpkeep = (mode: UpkeepMode) => {
     setUpkeepMode(mode);
     setModal("upkeep");
+  };
+
+  const openDistrict = (id: string) => {
+    const scene = DISTRICT_SCENES[id];
+    if (!scene) return;
+    setDistrictId(id);
+    setDistrictReply(null);
+    setDialogue({ eyebrow: scene.eyebrow, title: scene.title, text: scene.intro });
+    setModal("district");
+    speak(scene.intro);
   };
 
   const openTransport = (stopId: string) => {
@@ -191,18 +216,8 @@ export default function GameScreen({ initialState, onExit, onReset }: GameScreen
         openModal("skills");
         break;
       case "bonamoussadi":
-        openDialogue({
-          eyebrow: "MARCHÉ DE BONAMOUSSADI",
-          title: "Le marché de la zone nord-est.",
-          text: "Les commerçants crient les prix du plantain, des arachides et du poisson fumé. Le bus dessert ce quartier depuis le centre.",
-        });
-        break;
       case "deido":
-        openDialogue({
-          eyebrow: "PHARMACIE DE DEIDO",
-          title: "Une pharmacie près du port.",
-          text: "Le pharmacien te salue depuis son comptoir. Le quartier de Deido sent la mer et le poisson grillé.",
-        });
+        openDistrict(id);
         break;
       default:
         break;
@@ -217,7 +232,7 @@ export default function GameScreen({ initialState, onExit, onReset }: GameScreen
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
         event.preventDefault();
-        if (modal) setModal(null);
+        if (modal) closeModal();
         else openModal("pause");
         return;
       }
@@ -293,9 +308,45 @@ export default function GameScreen({ initialState, onExit, onReset }: GameScreen
   const handleRest = () => applyResult(restAtHome(playerRef.current), true);
 
   const handleBus = (destinationId: string) => {
-    const result = takeBus(playerRef.current, transportStop, destinationId);
-    if (result.ok) gameRef.current?.moveTo(result.state.position.x, result.state.position.y);
-    applyResult(result, true);
+    const from = transportStop;
+    const result = takeBus(playerRef.current, from, destinationId);
+    if (!result.ok) {
+      applyResult(result, true);
+      return;
+    }
+    const line = BUS_STOPS.map((stop) => stop.id);
+    const i = line.indexOf(from);
+    const j = line.indexOf(destinationId);
+    const route = i < j ? line.slice(i, j + 1) : line.slice(j, i + 1).reverse();
+    // The fare is charged now; the ride plays out in the scene, then the player steps off.
+    playerRef.current = result.state;
+    setPlayer(result.state);
+    showToast(result.message);
+    setModal(null);
+    gameRef.current?.playBus(route, () => {
+      gameRef.current?.moveTo(result.state.position.x, result.state.position.y);
+      persist(result.state);
+    });
+  };
+
+  const handleCrash = (kind: CrashKind) => {
+    const result = applyCrash(playerRef.current, kind);
+    persist(result.state);
+    showToast(result.message);
+  };
+
+  const handleDistrictOption = (optionId: string) => {
+    if (!districtId) return;
+    const option = DISTRICT_SCENES[districtId]?.options.find((item) => item.id === optionId);
+    const result = applyDistrictOption(playerRef.current, districtId, optionId);
+    if (!result.ok || !option) {
+      showToast(result.message);
+      return;
+    }
+    sfx[option.sound]();
+    persist(result.state);
+    setDistrictReply(result.message);
+    speak(result.message);
   };
 
   // Driving: the scene reports distance; fuel and wear follow it.
@@ -309,16 +360,39 @@ export default function GameScreen({ initialState, onExit, onReset }: GameScreen
   };
 
   const handleEncounter = () => {
-    const pick = ENCOUNTERS[Math.floor(Math.random() * ENCOUNTERS.length)];
-    setEncounter(pick);
+    const script = ENCOUNTER_SCRIPTS[Math.floor(Math.random() * ENCOUNTER_SCRIPTS.length)];
+    setEncounterScript(script);
+    setDialogue({ eyebrow: "RENCONTRE DANS LA RUE", title: script.title, text: script.text });
     setModal("encounter");
+    speak(script.text, 0.85);
   };
 
   const handleEncounterChoice = (choice: EncounterChoice) => {
+    const script = encounterScript;
+    if (!script) return;
+    const current = playerRef.current;
+    const weapon = current.equipped.includes("pistolet-impulsion") ? "pistolet" : current.equipped.includes("baton-marche") ? "baton" : "fist";
     const roll = Math.floor(Math.random() * 100);
-    const result = resolveEncounter(playerRef.current, choice, roll);
-    setEncounter(null);
-    applyResult(result, true);
+    const result = resolveEncounter(current, choice, roll);
+    setEncounterScript(null);
+    persist(result.state);
+    showToast(result.message);
+    const line = result.outcome ? script.replies[choice][result.outcome] : "";
+    if (line) {
+      showSpeech(script.attacker, line);
+      speak(line, 0.85);
+    }
+    setModal(null);
+    gameRef.current?.playEncounter(choice, result.outcome ?? "neutral", weapon, () => gameRef.current?.endEncounter());
+  };
+
+  // Closing the encounter window without a choice makes the attacker leave.
+  const closeModal = () => {
+    if (modal === "encounter") {
+      setEncounterScript(null);
+      gameRef.current?.endEncounter();
+    }
+    setModal(null);
   };
 
   const handleUpkeep = (vehicleId: string, mode: UpkeepMode) => {
@@ -368,6 +442,7 @@ export default function GameScreen({ initialState, onExit, onReset }: GameScreen
         onNearbyChange={setNearby}
         onDrive={handleDrive}
         onEncounter={handleEncounter}
+        onCrash={handleCrash}
       />
 
       <div className="game-hud">
@@ -392,6 +467,7 @@ export default function GameScreen({ initialState, onExit, onReset }: GameScreen
             <button onClick={() => openModal("skills")} title="Compétences (C)" aria-label="Ouvrir les compétences"><Gauge size={19} />{availableSkillPoints(player) > 0 && <span>{availableSkillPoints(player)}</span>}</button>
             <button onClick={() => openModal("inventory")} title="Inventaire (I)" aria-label="Ouvrir l’inventaire"><ShoppingBag size={19} /><span>I</span></button>
             <button onClick={() => openModal("map")} title="Carte (M)" aria-label="Ouvrir la carte"><Map size={19} /><span>M</span></button>
+            <button onClick={toggleSound} title={muted ? "Activer le son" : "Couper le son"} aria-label={muted ? "Activer le son" : "Couper le son"}>{muted ? <VolumeX size={19} /> : <Volume2 size={19} />}</button>
             <button onClick={() => openModal("pause")} title="Pause (Échap)" aria-label="Ouvrir le menu pause"><Pause size={19} /></button>
           </div>
         </header>
@@ -432,7 +508,7 @@ export default function GameScreen({ initialState, onExit, onReset }: GameScreen
           <ModalShell
             title={getModalTitle(modal, dialogue, socialRestaurant)}
             eyebrow={getModalEyebrow(modal, dialogue, missionContext, socialRestaurant, player.inventory.length)}
-            onClose={() => setModal(null)}
+            onClose={closeModal}
           >
             {modal === "transport" && (() => {
               const origin = BUS_STOP_BY_ID[transportStop];
@@ -525,9 +601,24 @@ export default function GameScreen({ initialState, onExit, onReset }: GameScreen
               </>
             )}
 
-            {modal === "encounter" && encounter && (
+            {modal === "district" && districtId && DISTRICT_SCENES[districtId] && (
               <>
-                <p className="modal-intro"><strong>{encounter.title}.</strong> {encounter.text}</p>
+                <p className="modal-intro">{districtReply ?? DISTRICT_SCENES[districtId].intro}</p>
+                <div className="transport-list">
+                  {DISTRICT_SCENES[districtId].options.map((option) => (
+                    <button key={option.id} className="transport-row" onClick={() => handleDistrictOption(option.id)} disabled={player.credits < option.cost}>
+                      <span>{option.label}</span>
+                      <small>{option.minutes} min{option.cost > 0 ? ` · ${formatCredits(option.cost)}` : " · gratuit"}</small>
+                    </button>
+                  ))}
+                </div>
+                <button className="shop-social-button" onClick={() => setModal(null)}>Partir</button>
+              </>
+            )}
+
+            {modal === "encounter" && encounterScript && (
+              <>
+                <p className="modal-intro"><strong>{encounterScript.attacker}</strong> : « {encounterScript.text} »</p>
                 <div className="transport-list">
                   <button className="transport-row" onClick={() => handleEncounterChoice("pay")}>
                     <span>Donner 300 cr</span><small>Tu perds de l’argent et du moral</small>
@@ -715,6 +806,11 @@ export default function GameScreen({ initialState, onExit, onReset }: GameScreen
           </ModalShell>
         )}
 
+        {speech && (
+          <div role="status" style={{ position: "fixed", left: "50%", transform: "translateX(-50%)", top: 96, zIndex: 60, maxWidth: 560, width: "calc(100% - 32px)", background: "rgba(11,18,32,0.94)", color: "#f4f1e8", padding: "12px 16px", borderRadius: 12, fontSize: 14, lineHeight: 1.4, boxShadow: "0 10px 30px rgba(0,0,0,0.35)" }}>
+            <strong style={{ color: "#f4d35e", marginRight: 8 }}>{speech.speaker}</strong>{speech.text}
+          </div>
+        )}
         {toast && <div className="game-toast"><Check size={17} /><span>{toast}</span></div>}
       </div>
     </main>
@@ -726,7 +822,6 @@ function getModalTitle(modal: ModalType, dialogue: Dialogue | null, socialRestau
   if (modal === "transport") return "Ligne de bus";
   if (modal === "upkeep") return "Entretien";
   if (modal === "skills") return "Compétences";
-  if (modal === "encounter") return "Dans la rue";
   if (modal === "inventory") return "Inventaire";
   if (modal === "map") return "Carte de Douala";
   if (modal === "pause") return "Pause";
@@ -743,7 +838,6 @@ function getModalEyebrow(modal: ModalType, dialogue: Dialogue | null, missionCon
   if (modal === "transport") return "BUS · VÉHICULES · TRAJETS";
   if (modal === "upkeep") return "ESSENCE · RÉVISION";
   if (modal === "skills") return "CONDUITE · DÉFENSE";
-  if (modal === "encounter") return "RENCONTRE";
   if (modal === "inventory") return `${inventoryCount} ARTICLE(S)`;
   if (modal === "map") return "QUARTIERS & REPÈRES";
   if (modal === "pause") return "TON AVENTURE";

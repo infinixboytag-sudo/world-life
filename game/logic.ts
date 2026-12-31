@@ -1,5 +1,5 @@
-import { BUS, BUS_STOPS, BUS_STOP_BY_ID, CHARACTER_BY_ID, FUEL_PRICE, ITEM_BY_ID, LOCATIONS, MAX_SKILL_LEVEL, MISSION_REWARD, MISSION_XP, REPAIR_PRICE, START_POSITION, VEHICLE_BY_ID } from "./data";
-import type { ActionResult, CharacterId, DriveStat, EncounterChoice, PlayerState, VehicleCondition } from "./types";
+import { BUS, BUS_STOPS, BUS_STOP_BY_ID, CHARACTER_BY_ID, DISTRICT_SCENES, FUEL_PRICE, ITEM_BY_ID, LOCATIONS, MAX_SKILL_LEVEL, MISSION_REWARD, MISSION_XP, REPAIR_PRICE, START_POSITION, VEHICLE_BY_ID } from "./data";
+import type { ActionResult, CharacterId, CrashKind, DriveStat, EncounterChoice, PlayerState, VehicleCondition } from "./types";
 
 export const clamp = (value: number, min = 0, max = 100) => Math.max(min, Math.min(max, value));
 export const levelFromXp = (xp: number) => Math.floor(xp / 100) + 1;
@@ -312,6 +312,7 @@ export function resolveEncounter(state: PlayerState, choice: EncounterChoice, ro
       state: { ...state, credits: state.credits - amount, mood: clamp(state.mood - 8) },
       message: amount > 0 ? `Tu donnes ${formatCredits(amount)}. Il disparaît dans la foule.` : "Tu n’as rien à donner. Il repart.",
       ok: true,
+      outcome: "neutral",
     };
   }
   if (choice === "talk") {
@@ -326,6 +327,7 @@ export function resolveEncounter(state: PlayerState, choice: EncounterChoice, ro
       },
       message: success ? "Tu le convaincs de passer son chemin. Il s’éloigne en riant." : "Il insiste et te suit un moment avant de partir.",
       ok: true,
+      outcome: success ? "success" : "failure",
     };
   }
   if (choice === "weapon") {
@@ -336,12 +338,14 @@ export function resolveEncounter(state: PlayerState, choice: EncounterChoice, ro
         state: { ...state, xp: state.xp + 15, mood: clamp(state.mood + 3), energy: clamp(state.energy - 4), ...advanceTime(state, 10) },
         message: "L’agresseur est étourdi et tombe au sol. Tu t’éloignes, sans une égratignure.",
         ok: true,
+        outcome: "success",
       };
     }
     return {
       state: { ...state, credits: Math.max(0, state.credits - 400), energy: clamp(state.energy - 10), mood: clamp(state.mood - 10), ...advanceTime(state, 10) },
       message: "Il esquive et t’arrache 400 crédits avant de disparaître.",
       ok: true,
+      outcome: "failure",
     };
   }
   // flee
@@ -350,6 +354,7 @@ export function resolveEncounter(state: PlayerState, choice: EncounterChoice, ro
     state: { ...state, energy: clamp(state.energy - 5), ...advanceTime(state, 5), credits: success ? state.credits : Math.max(0, state.credits - 150) },
     message: success ? "Tu échappes à l’agresseur en courant." : "Il te rattrape et te prend 150 crédits.",
     ok: true,
+    outcome: success ? "success" : "failure",
   };
 }
 
@@ -380,6 +385,58 @@ export function takeBus(state: PlayerState, fromId: string, toId: string): Actio
       position: { x: destination.x, y: destination.y - 30 },
     },
     message: `Bus vers ${destination.name} · -${fare} crédits · ${minutes} min.`,
+    ok: true,
+  };
+}
+
+// District scenes: a paid or free option with its effects and a reply line.
+export function applyDistrictOption(state: PlayerState, districtId: string, optionId: string): ActionResult {
+  const scene = DISTRICT_SCENES[districtId];
+  const option = scene?.options.find((item) => item.id === optionId);
+  if (!option) return { state, message: "Rien à faire ici pour le moment.", ok: false };
+  if (state.credits < option.cost) return { state, message: `Il te faut ${formatCredits(option.cost)} pour cela.`, ok: false };
+  const effects = option.effects;
+  return {
+    state: {
+      ...state,
+      credits: state.credits - option.cost,
+      energy: clamp(state.energy + (effects.energy ?? 0)),
+      mood: clamp(state.mood + (effects.mood ?? 0)),
+      reputation: clamp(state.reputation + (effects.reputation ?? 0)),
+      xp: state.xp + (effects.xp ?? 0),
+      ...advanceTime(state, option.minutes),
+    },
+    message: option.reply,
+    ok: true,
+  };
+}
+
+// Collisions: a car damages the vehicle, a walker loses energy, a pedestrian hit costs reputation.
+export function applyCrash(state: PlayerState, kind: CrashKind): ActionResult {
+  if (kind === "car" && state.vehicle) {
+    const current = vehicleCondition(state, state.vehicle);
+    const vehicle = VEHICLE_BY_ID[state.vehicle];
+    return {
+      state: {
+        ...state,
+        energy: clamp(state.energy - 3),
+        mood: clamp(state.mood - 3),
+        vehicleState: { ...state.vehicleState, [state.vehicle]: { ...current, condition: clamp(current.condition - 4, 0, 100) } },
+      },
+      message: `Choc avec une voiture ! ${vehicle.name} abîmé (-4 % d’état).`,
+      ok: true,
+    };
+  }
+  if (kind === "pedestrian") {
+    return {
+      state: { ...state, reputation: clamp(state.reputation - 4), mood: clamp(state.mood - 6) },
+      message: "Tu as bousculé un passant. Il se relève, furieux, mais sans gravité.",
+      ok: true,
+    };
+  }
+  return {
+    state: { ...state, energy: clamp(state.energy - 8), mood: clamp(state.mood - 4) },
+    message: "Une voiture t’a frôlé. Tu sursautes.",
     ok: true,
   };
 }

@@ -1,4 +1,4 @@
-import type { BusStop, CatalogItem, CharacterDefinition, CharacterId, JobDefinition, SocialPersonId, TrainingDefinition, VehicleDefinition } from "./types";
+import type { BusStop, CatalogItem, CharacterDefinition, CharacterId, DistrictScene, EncounterScript, JobDefinition, SocialPersonId, TrainingDefinition, VehicleDefinition } from "./types";
 
 export const CHARACTERS: CharacterDefinition[] = [
   {
@@ -186,3 +186,67 @@ export const LOCATIONS = [
   { id: "station", name: "Station du Wouri", district: "Route de l’Ouest", x: 2310, y: 530 },
   { id: "garage", name: "Garage de Deido", district: "Deido", x: 4820, y: 1110 },
 ] as const;
+
+// Ambient visits: each building opens a short scene with optional paid choices and effects.
+export const DISTRICT_SCENES: Record<string, DistrictScene> = {
+  bonamoussadi: {
+    eyebrow: "MARCHÉ DE BONAMOUSSADI",
+    title: "Le marché de la zone nord-est",
+    intro: "Les commerçantes crient les prix du plantain, des arachides et du poisson fumé. Un joueur de tam-tam fait vibrer toute l’allée.",
+    options: [
+      { id: "fruits", label: "Acheter des fruits frais (400 cr)", cost: 400, minutes: 20, effects: { energy: 12, mood: 5 }, sound: "coin", reply: "Mangue sucrée et ananas. Tu te sens plus léger." },
+      { id: "tam-tam", label: "Écouter le joueur de tam-tam", cost: 0, minutes: 15, effects: { mood: 10, xp: 5 }, sound: "blip", reply: "Le rythme te gagne. Une femme se met à danser à côté de toi." },
+      { id: "vendeuse", label: "Discuter avec la vendeuse de poisson", cost: 0, minutes: 10, effects: { reputation: 3, mood: 3 }, sound: "blip", reply: "« Tu es du quartier ? Passe nous voir plus souvent ! »" },
+    ],
+  },
+  deido: {
+    eyebrow: "PHARMACIE DE DEIDO",
+    title: "Une pharmacie près du port",
+    intro: "L’odeur de la mer et du poisson grillé remplit la rue. Le pharmacien range des boîtes derrière un comptoir en bois.",
+    options: [
+      { id: "remede", label: "Acheter un remède contre la fatigue (600 cr)", cost: 600, minutes: 10, effects: { energy: 20 }, sound: "coin", reply: "Le pharmacien te glisse une notice en français simple. Tu te sens plus vif." },
+      { id: "conseil", label: "Demander un conseil", cost: 0, minutes: 10, effects: { mood: 5, reputation: 2 }, sound: "blip", reply: "« Garde ton calme et ne montre jamais tout ton argent. »" },
+      { id: "check", label: "Faire un contrôle de santé (1500 cr)", cost: 1500, minutes: 30, effects: { energy: 15, mood: 8 }, sound: "coin", reply: "Tout est en ordre. Tu repars avec une bonne mine." },
+    ],
+  },
+};
+
+// Street encounters: each script has a speaker and one reply per choice and outcome.
+export const ENCOUNTER_SCRIPTS: EncounterScript[] = [
+  {
+    attacker: "Un jeune",
+    title: "Un jeune te bloque le passage",
+    text: "« Hé, frère ! Ta monnaie, là. Ça ne prend pas longtemps. » Ses copains observent de loin.",
+    replies: {
+      pay: { success: "", failure: "", neutral: "« Merci, grand frère ! » Il disparaît dans la foule." },
+      talk: { success: "« Ah bon, tu es du quartier ? Bon, on se revoit. » Il s’éloigne en riant.", failure: "« Tu te moques de moi ? » Il te suit encore un moment.", neutral: "" },
+      weapon: { success: "« Aïe ! Ça va, ça va ! » Il se relève et file sans demander son reste.", failure: "« Tu crois que tu peux me toucher ? » Il t’arrache 400 crédits et court.", neutral: "" },
+      flee: { success: "« Reviens ! » Tu es déjà loin.", failure: "Il te rattrape au coin de la rue et prend 150 crédits.", neutral: "" },
+    },
+  },
+  {
+    attacker: "Un vendeur",
+    title: "Un vendeur insiste",
+    text: "Il veut te vendre un téléphone « presque neuf » et te suit sur trois mètres en parlant sans s’arrêter.",
+    replies: {
+      pay: { success: "", failure: "", neutral: "« Pour toi, c’est bon. » Il te laisse 300 crédits de moins et s’éloigne." },
+      talk: { success: "« D’accord, d’accord, une autre fois, patron ! »", failure: "« Tu vas regretter ! » Il te suit encore dix mètres.", neutral: "" },
+      weapon: { success: "Il recule les bras levés. « Pas de problème, pas de problème ! »", failure: "Il esquive et te vole 400 crédits au passage.", neutral: "" },
+      flee: { success: "Il crie dans ton dos, puis abandonne.", failure: "Il te rattrape et prend 150 crédits.", neutral: "" },
+    },
+  },
+  {
+    attacker: "Un type à moto",
+    title: "Un type à moto",
+    text: "Il frôle ton épaule en passant et tente de t’arracher ton sac. Son moteur gronde derrière toi.",
+    replies: {
+      pay: { success: "", failure: "", neutral: "Il prend l’argent sans ralentir et file vers le marché." },
+      talk: { success: "« Pardon, pardon ! » Il repart sans insister.", failure: "Il revient en klaxonnant et frôle ton sac une deuxième fois.", neutral: "" },
+      weapon: { success: "Il perd l’équilibre et s’arrête dans un nuage de poussière.", failure: "Il t’esquive et emporte 400 crédits dans sa course.", neutral: "" },
+      flee: { success: "Il n’aime pas courir après toi. Il repart.", failure: "Il te coupe la route et prend 150 crédits.", neutral: "" },
+    },
+  },
+];
+
+// Bus route: the line runs along the avenue, and the Akwa stop is on the southern road.
+export const BUS_PATH_Y = 735;

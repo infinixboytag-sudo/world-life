@@ -1,7 +1,8 @@
 import * as Phaser from "phaser";
-import { BUS_STOPS, CHARACTER_BY_ID, ITEM_BY_ID, LOCATIONS, VEHICLE_BY_ID, WORLD } from "./data";
+import { BUS_PATH_Y, BUS_STOPS, BUS_STOP_BY_ID, CHARACTER_BY_ID, ITEM_BY_ID, LOCATIONS, VEHICLE_BY_ID, WORLD } from "./data";
+import { sfx } from "./sfx";
 import { isVehicleOperational } from "./logic";
-import type { NearbyInfo, PlayerState } from "./types";
+import type { CrashKind, EncounterChoice, EncounterOutcome, NearbyInfo, PlayerState } from "./types";
 
 // Road bands where a vehicle keeps its full speed; elsewhere it slows down.
 const onRoad = (x: number, y: number) => (y >= 620 && y <= 850) || (y >= 1130 && y <= 1300) || (x >= 920 && x <= 1080);
@@ -47,6 +48,20 @@ interface Car {
   speed: number;
   direction: number;
   y: number;
+  hitCooldown: number;
+}
+
+type Step = { targets: unknown; duration: number; onStart?: () => void; onComplete?: () => void; [key: string]: unknown };
+
+interface Pedestrian {
+  container: Phaser.GameObjects.Container;
+  baseX: number;
+  baseY: number;
+  range: number;
+  speed: number;
+  direction: number;
+  cooldown: number;
+  down: boolean;
 }
 
 const color = (hex: string) => Phaser.Display.Color.HexStringToColor(hex).color;
@@ -58,10 +73,16 @@ export default class DoualaScene extends Phaser.Scene {
   public onNearbyChange: (nearby: NearbyInfo | null) => void = () => undefined;
   public onDrive: (pixels: number) => void = () => undefined;
   public onEncounter: () => void = () => undefined;
+  public onCrash: (kind: CrashKind) => void = () => undefined;
   private velocity = 0;
   private driven = 0;
   private walked = 0;
   private operational = false;
+  private pedestrians: Pedestrian[] = [];
+  private riding = false;
+  private attacker?: Phaser.GameObjects.Container;
+  private stepDistance = 0;
+  private crashCooldown = 0;
 
   private state!: PlayerState;
   private player!: Phaser.GameObjects.Container;
@@ -307,10 +328,16 @@ export default class DoualaScene extends Phaser.Scene {
       { id: "ambient-1", x: 700, y: 700, palette: { skin: "#7a4a32", hair: "#171717", outfit: "#a5d8ff", secondary: "#172554" } },
       { id: "ambient-2", x: 1240, y: 580, palette: { skin: "#5b3526", hair: "#151515", outfit: "#f4d35e", secondary: "#202a44" } },
       { id: "ambient-3", x: 850, y: 700, palette: { skin: "#8c5a3c", hair: "#202020", outfit: "#6c63ff", secondary: "#172554" } },
+      { id: "ambient-4", x: 2750, y: 880, palette: { skin: "#5b3526", hair: "#151515", outfit: "#e76f51", secondary: "#172554" } },
+      { id: "ambient-5", x: 3600, y: 615, palette: { skin: "#7a4a32", hair: "#171717", outfit: "#2a9d8f", secondary: "#e9c46a" } },
+      { id: "ambient-6", x: 4050, y: 880, palette: { skin: "#8c5a3c", hair: "#202020", outfit: "#f4d35e", secondary: "#315b7d" } },
     ];
     npcs.forEach((npc) => {
       const avatar = this.createAvatar(npc.palette, [], 1).setDepth(npc.y);
       avatar.setPosition(npc.x, npc.y);
+      if (npc.id.startsWith("ambient-")) {
+        this.pedestrians.push({ container: avatar, baseX: npc.x, baseY: npc.y, range: 110 + (this.pedestrians.length % 3) * 40, speed: 30 + (this.pedestrians.length % 4) * 8, direction: this.pedestrians.length % 2 ? 1 : -1, cooldown: 0, down: false });
+      }
       if (npc.name) {
         this.add.text(npc.x, npc.y - 82, npc.name, { fontFamily: "Arial", fontSize: "11px", color: "#0b1220", fontStyle: "bold" })
           .setOrigin(0.5).setDepth(31).setBackgroundColor("#f4f1e8").setPadding({ x: 5, y: 3 });
@@ -383,6 +410,10 @@ export default class DoualaScene extends Phaser.Scene {
       { x: 250, y: 690, speed: 95, direction: 1, color: 0xe76f51 },
       { x: 1500, y: 780, speed: 75, direction: -1, color: 0xa5d8ff },
       { x: 700, y: 1200, speed: 65, direction: 1, color: 0xf4d35e },
+      { x: 2600, y: 700, speed: 110, direction: 1, color: 0x6c63ff },
+      { x: 3900, y: 770, speed: 80, direction: -1, color: 0x80ed99 },
+      { x: 1200, y: 1200, speed: 70, direction: -1, color: 0xe76f51 },
+      { x: 4300, y: 680, speed: 100, direction: 1, color: 0xf4a261 },
     ];
     carData.forEach((data) => {
       const container = this.add.container(data.x, data.y, [
@@ -392,7 +423,7 @@ export default class DoualaScene extends Phaser.Scene {
         this.add.circle(20, 16, 6, 0x18263b),
       ]).setDepth(40);
       if (data.direction < 0) container.setScale(-1, 1);
-      this.cars.push({ container, speed: data.speed, direction: data.direction, y: data.y });
+      this.cars.push({ container, speed: data.speed, direction: data.direction, y: data.y, hitCooldown: 0 });
     });
   }
 
@@ -414,7 +445,7 @@ export default class DoualaScene extends Phaser.Scene {
   }
 
   private handlePointerDown(pointer: Phaser.Input.Pointer) {
-    if (this.uiBlocked) return;
+    if (this.uiBlocked || this.riding) return;
     const worldPoint = this.cameras.main.getWorldPoint(pointer.x, pointer.y);
     const hit = this.interactables.find((item) =>
       distance(worldPoint.x, worldPoint.y, item.x, item.y) < 58
@@ -443,7 +474,7 @@ export default class DoualaScene extends Phaser.Scene {
   }
 
   public interactNearest() {
-    if (this.uiBlocked) return;
+    if (this.uiBlocked || this.riding) return;
     const nearest = this.getNearest();
     if (nearest) this.onInteraction(nearest.id);
   }
@@ -568,7 +599,9 @@ export default class DoualaScene extends Phaser.Scene {
 
   public update(time: number, delta: number) {
     if (!this.player) return;
+    this.updatePedestrians(delta);
     this.cars.forEach((car) => {
+      car.hitCooldown = Math.max(0, car.hitCooldown - delta / 1000);
       car.container.x += car.speed * car.direction * (delta / 1000);
       if (car.direction > 0 && car.container.x > WORLD.width + 80) car.container.x = -80;
       if (car.direction < 0 && car.container.x < -80) car.container.x = WORLD.width + 80;
@@ -582,7 +615,7 @@ export default class DoualaScene extends Phaser.Scene {
     this.waypoint?.setScale(1 + Math.sin(time / 250) * 0.08);
     if (this.vehicleVisual && this.player) this.vehicleVisual.setPosition(this.player.x, this.player.y);
 
-    if (this.uiBlocked) {
+    if (this.uiBlocked || this.riding) {
       this.moving = false;
       if (this.playerVisual) this.playerVisual.y = 0;
       return;
@@ -641,9 +674,17 @@ export default class DoualaScene extends Phaser.Scene {
         }
       } else {
         this.walked += travelled;
+        this.stepDistance += travelled;
+        if (this.stepDistance >= 70) {
+          this.stepDistance = 0;
+          sfx.step();
+        }
         if (this.walked >= ENCOUNTER_EVERY) {
           this.walked = 0;
-          if (Math.random() < ENCOUNTER_CHANCE) this.onEncounter();
+          if (Math.random() < ENCOUNTER_CHANCE) {
+            this.spawnAttacker();
+            this.onEncounter();
+          }
         }
       }
       if (dx < -0.1) this.facingLeft = true;
@@ -660,6 +701,7 @@ export default class DoualaScene extends Phaser.Scene {
       }
     }
 
+    this.checkCollisions(delta);
     this.refreshNearby();
     if (this.pendingInteraction) {
       const item = this.interactables.find((interactable) => interactable.id === this.pendingInteraction);
@@ -670,6 +712,243 @@ export default class DoualaScene extends Phaser.Scene {
         this.onInteraction(id);
       }
     }
+  }
+
+  // Pedestrians patrol their sidewalk; a vehicle that hits one makes them tumble, without harm.
+  private updatePedestrians(delta: number) {
+    this.pedestrians.forEach((walker) => {
+      walker.cooldown = Math.max(0, walker.cooldown - delta / 1000);
+      if (walker.down) return;
+      walker.container.x += walker.speed * walker.direction * (delta / 1000);
+      if (walker.container.x > walker.baseX + walker.range) walker.direction = -1;
+      if (walker.container.x < walker.baseX - walker.range) walker.direction = 1;
+      walker.container.setScale(walker.direction < 0 ? -1 : 1, 1);
+      walker.container.setDepth(walker.baseY);
+    });
+  }
+
+  // Simple box checks between the player (on foot or in a vehicle), cars and pedestrians.
+  private checkCollisions(delta: number) {
+    this.crashCooldown = Math.max(0, this.crashCooldown - delta / 1000);
+    if (this.riding || !this.player) return;
+    const vehicle = this.operational && this.vehicleId !== null;
+    const halfW = vehicle ? 30 : 14;
+    const halfH = vehicle ? 16 : 12;
+    const px = this.player.x;
+    const py = this.player.y;
+    const bounce = (fromX: number, distance: number) => {
+      const direction = px >= fromX ? 1 : -1;
+      const nx = px + direction * distance;
+      if (this.canMove(nx, py)) this.player.x = nx;
+      this.velocity = 0;
+    };
+
+    for (const car of this.cars) {
+      const overlapX = Math.abs(car.container.x - px) < 32 + halfW;
+      const overlapY = Math.abs(car.y - py) < 15 + halfH;
+      if (overlapX && overlapY && car.hitCooldown <= 0 && this.crashCooldown <= 0) {
+        car.hitCooldown = 1.2;
+        this.crashCooldown = 0.8;
+        bounce(car.container.x, vehicle ? 70 : 50);
+        sfx.crash();
+        this.onCrash(vehicle ? "car" : "walker");
+        this.cameras.main.shake(180, 0.004);
+        return;
+      }
+    }
+
+    for (const walker of this.pedestrians) {
+      if (walker.down || walker.cooldown > 0) continue;
+      const overlapX = Math.abs(walker.container.x - px) < 26 + halfW;
+      const overlapY = Math.abs(walker.baseY - py) < 20 + halfH;
+      if (vehicle && overlapX && overlapY) {
+        walker.cooldown = 4;
+        walker.down = true;
+        sfx.stumble();
+        this.onCrash("pedestrian");
+        this.tweens.add({ targets: walker.container, angle: 90, y: walker.baseY + 10, duration: 220, yoyo: false });
+        this.time.delayedCall(1800, () => {
+          this.tweens.add({ targets: walker.container, angle: 0, y: walker.baseY, duration: 300 });
+          walker.down = false;
+        });
+        return;
+      }
+    }
+  }
+
+  // Bus ride: the bus drives along the avenue, the player is inside, the camera follows the bus.
+  public playBus(stopIds: string[], onDone: () => void) {
+    const stops = stopIds.map((id) => BUS_STOP_BY_ID[id]).filter(Boolean);
+    if (stops.length < 2) {
+      onDone();
+      return;
+    }
+    const path = stops.map((stop) => ({ x: stop.x, y: stop.id === "stop-akwa" ? stop.y : BUS_PATH_Y }));
+    this.riding = true;
+    this.target = null;
+    this.velocity = 0;
+    this.joystick = { x: 0, y: 0 };
+    this.player.setVisible(false);
+    this.vehicleVisual?.setVisible(false);
+    const bus = this.add.container(path[0].x, path[0].y - 30, [
+      this.add.rectangle(0, 0, 150, 56, 0xf4d35e).setStrokeStyle(3, 0x0b1220, 0.5),
+      this.add.rectangle(0, -8, 132, 22, 0x18263b),
+      this.add.rectangle(0, -8, 128, 18, 0xa5d8ff, 0.4),
+      this.add.text(0, 14, "BUS · DOUALA", { fontFamily: "Arial", fontSize: "12px", color: "#0b1220", fontStyle: "bold" }).setOrigin(0.5),
+      this.add.circle(-44, 28, 11, 0x18263b),
+      this.add.circle(44, 28, 11, 0x18263b),
+    ]).setDepth(70);
+    this.cameras.main.startFollow(bus, true, 0.15, 0.15);
+    const engine = this.time.addEvent({ delay: 420, loop: true, callback: () => sfx.whoosh() });
+
+    const drive = (index: number) => {
+      if (index >= path.length - 1) {
+        engine.remove(false);
+        bus.destroy();
+        this.riding = false;
+        this.player.setVisible(true);
+        this.vehicleVisual?.setVisible(true);
+        this.cameras.main.startFollow(this.player, true, 0.12, 0.12);
+        onDone();
+        return;
+      }
+      const from = path[index];
+      const to = path[index + 1];
+      const duration = Math.max(600, Math.hypot(to.x - from.x, to.y - from.y) / 0.42);
+      this.tweens.add({
+        targets: bus,
+        x: to.x,
+        y: to.y - 30,
+        duration,
+        ease: "Sine.easeInOut",
+        onComplete: () => this.time.delayedCall(index + 1 < path.length - 1 ? 900 : 300, () => drive(index + 1)),
+      });
+    };
+    drive(0);
+  }
+
+  // Attacker appears beside the player at the start of a street encounter.
+  private spawnAttacker() {
+    this.endEncounter();
+    const side = this.facingLeft ? -1 : 1;
+    const container = this.createAvatar({ skin: "#5b3526", hair: "#151515", outfit: "#2b2d42", secondary: "#171717" }, [], 1.05);
+    container.setPosition(this.player.x + side * 120, this.player.y);
+    container.setDepth(this.player.y + 1);
+    container.setAlpha(0);
+    this.tweens.add({ targets: container, alpha: 1, duration: 250 });
+    this.attacker = container;
+  }
+
+  public endEncounter() {
+    if (!this.attacker) return;
+    const old = this.attacker;
+    this.attacker = undefined;
+    this.tweens.add({ targets: old, alpha: 0, duration: 350, onComplete: () => old.destroy() });
+  }
+
+  // Non-lethal combat and talk: every choice has a short animation and sound.
+  public playEncounter(choice: EncounterChoice, outcome: EncounterOutcome, weapon: "fist" | "baton" | "pistolet", onDone: () => void) {
+    const attacker = this.attacker;
+    if (!attacker || !this.player) {
+      onDone();
+      return;
+    }
+    // "riding" doubles as a busy flag: input and collisions pause during the animation.
+    this.riding = true;
+    const side = attacker.x >= this.player.x ? 1 : -1;
+    const finish = () => {
+      this.riding = false;
+      onDone();
+    };
+    const awayX = attacker.x + side * 320;
+
+    if (choice === "pay") {
+      sfx.coin();
+      this.sequence([
+          { targets: attacker, x: this.player.x + side * 40, duration: 300 },
+          { targets: attacker, x: awayX, duration: 700, ease: "Sine.easeIn", onComplete: () => this.endEncounter() },
+        ], finish);
+      return;
+    }
+
+    if (choice === "talk") {
+      this.sequence([
+          { targets: attacker, x: attacker.x + 8, duration: 120, yoyo: true, repeat: 4 },
+          outcome === "success"
+            ? { targets: attacker, x: awayX, duration: 900, ease: "Sine.easeIn", onComplete: () => this.endEncounter() }
+            : { targets: attacker, x: attacker.x + side * 30, duration: 400 },
+        ], finish);
+      return;
+    }
+
+    if (choice === "weapon") {
+      // The player lunges with the weapon; the swing sound depends on the weapon.
+      const swing = weapon === "pistolet" ? sfx.zap : weapon === "baton" ? sfx.whoosh : sfx.whoosh;
+      swing();
+      const prop = weapon === "pistolet"
+        ? this.add.rectangle(this.player.x + side * 26, this.player.y - 8, 26, 9, 0x2b2d42).setDepth(this.player.depth + 1)
+        : weapon === "baton"
+          ? this.add.rectangle(this.player.x + side * 24, this.player.y - 14, 6, 48, 0x8d5524).setDepth(this.player.depth + 1)
+          : null;
+      const timeline = [
+        { targets: this.player, x: this.player.x + side * 40, duration: 150, ease: "Quad.easeOut", onStart: () => { if (prop) this.tweens.add({ targets: prop, angle: side * 70, duration: 150 }); } },
+      ];
+      if (outcome === "success") {
+        timeline.push(
+          { targets: attacker, x: attacker.x + side * 6, duration: 60, onStart: () => { attacker.setAlpha(0.5); (sfx.hit)(); this.cameras.main.shake(160, 0.006); } } as never,
+          { targets: attacker, angle: side * 90, y: attacker.y + 14, duration: 350, ease: "Bounce.easeOut", onStart: () => attacker.setAlpha(1) } as never,
+        );
+        this.time.delayedCall(700, () => this.showStars(attacker));
+        this.time.delayedCall(2000, () => {
+          this.tweens.add({ targets: attacker, angle: 0, y: attacker.y - 14, duration: 280 });
+        });
+        timeline.push({ targets: attacker, x: awayX, duration: 800, ease: "Sine.easeIn", onComplete: () => this.endEncounter() } as never);
+      } else {
+        timeline.push(
+          { targets: attacker, x: attacker.x - side * 70, duration: 160, ease: "Quad.easeOut" } as never,
+          { targets: this.player, x: this.player.x - side * 60, duration: 220, onStart: () => { sfx.stumble(); this.cameras.main.shake(120, 0.003); } } as never,
+          { targets: attacker, x: awayX, duration: 800, ease: "Sine.easeIn", onStart: () => sfx.whoosh(), onComplete: () => this.endEncounter() } as never,
+        );
+      }
+      this.sequence(timeline, () => {
+        prop?.destroy();
+        if (outcome === "success") sfx.success();
+        finish();
+      });
+      return;
+    }
+
+    // flee: the player runs away, the attacker follows and gives up or catches up.
+    this.sequence([
+        { targets: this.player, x: this.player.x - side * 240, duration: 700, ease: "Quad.easeIn" },
+        outcome === "success"
+          ? { targets: attacker, x: attacker.x - side * 160, duration: 500, onComplete: () => this.endEncounter() }
+          : { targets: attacker, x: this.player.x - side * 30, duration: 500, onStart: () => sfx.stumble() },
+    ], finish);
+  }
+
+  // Runs tweens one after another; each step can have onStart and onComplete callbacks.
+  private sequence(steps: Step[], onDone: () => void) {
+    const run = (index: number) => {
+      if (index >= steps.length) {
+        onDone();
+        return;
+      }
+      const { onComplete, ...config } = steps[index];
+      this.tweens.add({
+        ...config,
+        onComplete: () => {
+          onComplete?.();
+          run(index + 1);
+        },
+      } as Phaser.Types.Tweens.TweenBuilderConfig);
+    };
+    run(0);
+  }
+
+  private showStars(target: Phaser.GameObjects.Container) {
+    const stars = this.add.text(target.x, target.y - 70, "★ ★ ★", { fontFamily: "Arial", fontSize: "22px", color: "#f4d35e", fontStyle: "bold" }).setOrigin(0.5).setDepth(120);
+    this.tweens.add({ targets: stars, angle: 360, duration: 1200, repeat: 1, onComplete: () => stars.destroy() });
   }
 }
 

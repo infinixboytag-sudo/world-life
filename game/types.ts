@@ -2,6 +2,8 @@ export type CharacterId = "amara" | "malik" | "noah";
 export type ItemSlot = "top" | "shoes" | "bag" | "accessory" | "weapon" | "mission";
 export type DriveStat = "driving" | "defense";
 export type EncounterChoice = "pay" | "talk" | "weapon" | "flee";
+export type EncounterOutcome = "success" | "failure" | "neutral";
+export type CrashKind = "car" | "pedestrian" | "walker";
 export type MissionStatus = "available" | "toPickup" | "toDeliver" | "completed";
 export type SocialActivity = "talk" | "outing" | "event";
 export type SocialPersonId = "kevin" | "lea" | "aicha";
@@ -106,6 +108,31 @@ export interface ActionResult {
   state: PlayerState;
   message: string;
   ok: boolean;
+  outcome?: EncounterOutcome;
+}
+
+export interface DistrictOption {
+  id: string;
+  label: string;
+  cost: number;
+  minutes: number;
+  effects: { energy?: number; mood?: number; reputation?: number; xp?: number };
+  sound: "coin" | "blip" | "whoosh";
+  reply: string;
+}
+
+export interface DistrictScene {
+  eyebrow: string;
+  title: string;
+  intro: string;
+  options: DistrictOption[];
+}
+
+export interface EncounterScript {
+  attacker: string;
+  title: string;
+  text: string;
+  replies: Record<EncounterChoice, Record<EncounterOutcome, string>>;
 }
 
 export interface VehicleDefinition {
