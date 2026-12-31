@@ -136,3 +136,12 @@ Le document mentionne Supabase. Le projet utilise désormais **Neon** (via Verce
 - Vérifié : typecheck sans erreur ; captures PC et téléphone de Amara, Malik et Noah dans Chromium ; aucune erreur de script (seul le 404 du GLB absent).
 - Non vérifié : animations en mouvement fluide sur téléphone réel ; le rendu PS2 reste volontairement simple.
 - Quand amara.glb arrivera, le studio le chargera à la place de ce rendu provisoire.
+
+### Lot 9 — Phase 3 ter (GLB provisoire généré)
+
+- Demande : obtenir un GLB sans le fichier du Drive. Choix retenu : export du personnage PS2 du code.
+- Fichier : `public/assets/characters/amara/amara_provisoire.glb` (0,39 Mo, 18 os, 8 clips : Idle, Walk, Run, Turn, Talk, Dance, Sit, Phone). Il n'est PAS amara.glb et n'est PAS le design final d'Amara.
+- Script : `scripts/build-provisoire-glb.mjs` (régénère le fichier). Validateur : OK.
+- Vérifié : le GLB s'affiche (copie temporaire en amara.glb, supprimée ensuite), squelette déformé, clip Walk animé.
+- Corrigé : boucles d'oreilles au niveau de la tête ; bracelet et montre aux poignets.
+- Problèmes connus : la tête est un cube dans le GLB ; en mode GLB le studio affiche une erreur React « unmount » (chemin du kit, non corrigé) ; le GLB ne contient pas les vraies pièces de AMARA.md.

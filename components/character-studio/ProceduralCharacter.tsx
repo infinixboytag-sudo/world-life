@@ -112,21 +112,36 @@ function Hair({ c, style }: { c: string; style: CharacterDef['hairStyle'] }) {
   );
 }
 
+function Earrings({ color }: { color?: string }) {
+  if (!color) return null;
+  return (
+    <group name="Acc_Earrings">
+      <S r={0.02} p={[-0.13, 0.13, 0]} c={color} seg={4} />
+      <S r={0.02} p={[0.13, 0.13, 0]} c={color} seg={4} />
+    </group>
+  );
+}
+
+// Bracelet au poignet gauche, montre au poignet droit.
+function Wrist({ items, side }: { items: CharacterDef['accessories']; side: 'L' | 'R' }) {
+  const bracelet = items.find(a => a.name === 'Acc_Bracelet')?.color;
+  const watch = items.find(a => a.name === 'Acc_Watch')?.color;
+  return (
+    <>
+      {bracelet && side === 'L' && <T name="Acc_Bracelet" r={0.045} tube={0.013} p={[0, -0.2, 0]} rot={[Math.PI / 2, 0, 0]} c={bracelet} />}
+      {watch && side === 'R' && <B name="Acc_Watch" s={[0.085, 0.05, 0.085]} p={[0, -0.22, 0]} c={watch} />}
+    </>
+  );
+}
+
 function Accessories({ items }: { items: CharacterDef['accessories'] }) {
   const get = (n: string) => items.find(a => a.name === n)?.color;
-  const necklace = get('Acc_Necklace'), earrings = get('Acc_Earrings'), bracelet = get('Acc_Bracelet');
-  const watch = get('Acc_Watch'), bag = get('Acc_Bag'), tie = get('Acc_Tie');
+  const necklace = get('Acc_Necklace'), bag = get('Acc_Bag'), tie = get('Acc_Tie');
   return (
     <>
       {necklace && <T name="Acc_Necklace" r={0.09} tube={0.012} p={[0, 0.46, 0.08]} rot={[Math.PI / 2, 0, 0]} c={necklace} />}
-      {earrings && <group name="Acc_Earrings">
-        <S r={0.02} p={[-0.13, 0.1, 0]} c={earrings} seg={4} />
-        <S r={0.02} p={[0.13, 0.1, 0]} c={earrings} seg={4} />
-      </group>}
       {bag && <B name="Acc_Bag" s={[0.05, 0.55, 0.02]} p={[0.02, 0.22, 0.11]} c={bag} />}
       {tie && <B name="Acc_Tie" s={[0.05, 0.3, 0.02]} p={[0, 0.2, 0.1]} c={tie} />}
-      {bracelet && <T name="Acc_Bracelet" r={0.045} tube={0.013} p={[0, -0.2, 0]} rot={[Math.PI / 2, 0, 0]} c={bracelet} />}
-      {watch && <B name="Acc_Watch" s={[0.085, 0.05, 0.085]} p={[0, -0.22, 0]} c={watch} />}
     </>
   );
 }
@@ -208,6 +223,7 @@ export default function ProceduralCharacter({ character: ch, onReady, clip, slot
             <B name="Eyes_L" s={[0.025, 0.02, 0.02]} p={[-0.05, 0.14, 0.12]} c="#1a1a1a" />
             <B name="Eyes_R" s={[0.025, 0.02, 0.02]} p={[0.05, 0.14, 0.12]} c="#1a1a1a" />
             <Hair c={hairC} style={ch.hairStyle} />
+            <Earrings color={ch.accessories.find(a => a.name === 'Acc_Earrings')?.color} />
           </group>
 
           <group ref={armL} position={[-0.22, 0.31, 0]}>
@@ -218,6 +234,7 @@ export default function ProceduralCharacter({ character: ch, onReady, clip, slot
             <group ref={foreL} position={[0, -0.28, 0]}>
               <B name="Body_Forearm_L" s={[0.08, 0.26, 0.08]} p={[0, -0.13, 0]} c={skin} />
               <B name="Body_Hand_L" s={[0.08, 0.09, 0.08]} p={[0, -0.27, 0]} c={skin} />
+              <Wrist items={ch.accessories} side="L" />
             </group>
           </group>
 
@@ -229,6 +246,7 @@ export default function ProceduralCharacter({ character: ch, onReady, clip, slot
             <group ref={foreR} position={[0, -0.28, 0]}>
               <B name="Body_Forearm_R" s={[0.08, 0.26, 0.08]} p={[0, -0.13, 0]} c={skin} />
               <B name="Body_Hand_R" s={[0.08, 0.09, 0.08]} p={[0, -0.27, 0]} c={skin} />
+              <Wrist items={ch.accessories} side="R" />
             </group>
           </group>
 
