@@ -160,6 +160,20 @@ export default function GameScreen({ initialState, onExit, onReset }: GameScreen
       case "bus":
         openModal("transport");
         break;
+      case "bonamoussadi":
+        openDialogue({
+          eyebrow: "MARCHÉ DE BONAMOUSSADI",
+          title: "Le marché de la zone nord-est.",
+          text: "Les commerçants crient les prix du plantain, des arachides et du poisson fumé. Le bus dessert ce quartier depuis le centre.",
+        });
+        break;
+      case "deido":
+        openDialogue({
+          eyebrow: "PHARMACIE DE DEIDO",
+          title: "Une pharmacie près du port.",
+          text: "Le pharmacien te salue depuis son comptoir. Le quartier de Deido sent la mer et le poisson grillé.",
+        });
+        break;
       default:
         break;
     }

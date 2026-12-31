@@ -148,10 +148,10 @@ export const VEHICLE_BY_ID = Object.fromEntries(VEHICLES.map((vehicle) => [vehic
 export const BUS = {
   fare: 150,
   minutes: 15,
-  destinations: ["emploi", "boutique", "maison", "restaurant", "marche"] as const,
+  destinations: ["emploi", "boutique", "maison", "restaurant", "marche", "bonamoussadi", "deido"] as const,
 };
 
-export const WORLD = { width: 2000, height: 1400 };
+export const WORLD = { width: 2640, height: 1400 };
 export const START_POSITION = { x: 1100, y: 580 };
 export const MISSION_REWARD = 3000;
 export const MISSION_XP = 60;
@@ -165,5 +165,7 @@ export const LOCATIONS = [
   { id: "maison", name: "Résidence Wouri", district: "Akwa", x: 450, y: 1120 },
   { id: "marche", name: "Marché Central", district: "Akwa", x: 1500, y: 1100 },
   { id: "aeroport", name: "Aéroport international", district: "Douala", x: 1790, y: 1100 },
+  { id: "bonamoussadi", name: "Marché de Bonamoussadi", district: "Bonamoussadi", x: 2280, y: 540 },
+  { id: "deido", name: "Pharmacie de Deido", district: "Deido", x: 2280, y: 1110 },
   { id: "bus", name: "Arrêt de bus", district: "Centre", x: 1000, y: 820 },
 ] as const;

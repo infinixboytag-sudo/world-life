@@ -98,6 +98,12 @@ export default class DoualaScene extends Phaser.Scene {
     ground.fillStyle(0xd8e6cf, 1).fillRect(0, 850, 890, 280);
     ground.fillStyle(0xd8e6cf, 1).fillRect(1120, 850, 880, 280);
 
+    // East districts: Bonamoussadi (north-east) and Deido (south-east, near the coast).
+    ground.fillStyle(0xd8e6cf, 1).fillRect(2000, 0, 640, 620);
+    ground.fillStyle(0xd8e6cf, 1).fillRect(2000, 850, 640, 280);
+    ground.fillStyle(0x8fc9a3, 1).fillRect(2060, 60, 180, 150);
+    ground.fillStyle(0x59636e, 1).fillRect(2000, 0, 60, 650);
+
     // Sidewalks sit below the roads, giving the city a clear 2.5D structure.
     ground.fillStyle(0xeee7d8, 1).fillRect(0, 620, WORLD.width, 230);
     ground.fillStyle(0xeee7d8, 1).fillRect(890, 0, 230, WORLD.height);
@@ -148,6 +154,19 @@ export default class DoualaScene extends Phaser.Scene {
     this.addBuilding(ground, 680, 880, 180, 170, "#f4d35e", "#d99a2b", "MAQUIS WOURI");
     this.addBuilding(ground, 1320, 850, 360, 180, "#80ed99", "#2a9d8f", "MARCHÉ CENTRAL");
     this.addBuilding(ground, 1660, 880, 260, 180, "#a5d8ff", "#6c8ebf", "AÉROPORT");
+
+    this.addBuilding(ground, 2120, 300, 320, 180, "#ffb703", "#d99a2b", "MARCHÉ BONAMOUSSADI");
+    this.addBuilding(ground, 2120, 880, 320, 170, "#80ed99", "#2a9d8f", "PHARMACIE DEIDO");
+
+    this.addTree(ground, 2100, 560, 0.95);
+    this.addTree(ground, 2560, 1000, 1.0);
+    this.addTree(ground, 2100, 1060, 0.8);
+    this.addPalm(ground, 2480, 1300, 0.95);
+
+    this.add.text(2480, 420, "BONAMOUSSADI", { fontFamily: "Arial", fontSize: "16px", color: "#f4f1e8", fontStyle: "bold" })
+      .setOrigin(0.5).setAlpha(0.5).setDepth(1);
+    this.add.text(2440, 1010, "DEIDO", { fontFamily: "Arial", fontSize: "16px", color: "#f4f1e8", fontStyle: "bold" })
+      .setOrigin(0.5).setAlpha(0.5).setDepth(1);
 
     this.addTree(ground, 180, 560, 1.1);
     this.addTree(ground, 850, 600, 0.9);
@@ -226,6 +245,8 @@ export default class DoualaScene extends Phaser.Scene {
       marche: { text: "!", color: 0xf4d35e },
       aeroport: { text: "P", color: 0xa5d8ff },
       bus: { text: "B", color: 0x80ed99 },
+      bonamoussadi: { text: "i", color: 0xffb703 },
+      deido: { text: "i", color: 0x80ed99 },
     };
     Object.entries(markerData).forEach(([id, data], index) => {
       const item = this.interactables.find((interactable) => interactable.id === id);

@@ -28,7 +28,8 @@ Non encore implémenté : autres villes, transports (hors voiture), véhicules p
 ### Lot 1 — Douala vivante (priorité)
 
 **Tranche 1 livrée :** arrêt de bus central (trajet payant vers Agence Emploi, Maison & Mode, Résidence, Maquis, Marché), achat et équipement du vélo et de la moto, vitesse selon le véhicule, véhicule visible sous le personnage. Testée au navigateur.
-**Reste du lot :** quartiers Bonamoussadi et Deido, nouveaux bâtiments, bus avec vrais arrêts sur le trajet, entretien des véhicules.
+**Tranche 2 livrée :** quartiers Bonamoussadi (nord-est, marché) et Deido (sud-est, pharmacie près de la mer), avec un bâtiment interactif chacun. Le monde passe de 2000 à 2640 px de large. Les deux quartiers sont desservis par le bus (150 cr, 15 min). Testée au navigateur (marche vers l’est, rendu des bâtiments).
+**Reste du lot :** bus avec vrais arrêts sur le trajet, entretien des véhicules. Les bâtiments des nouveaux quartiers n’offrent pour l’instant qu’un dialogue d’ambiance, sans gain.
 **Hypothèse retenue :** achat plutôt que location (point 2 ci-dessous).
 - Quartiers : Akwa, Bonanjo, Bonamoussadi, Deido, avec leurs bâtiments interactifs.
 - Transports publics : bus et minibus, avec arrêts, ticket et trajet payant.
