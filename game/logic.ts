@@ -31,6 +31,8 @@ export function getInitialState(characterId: CharacterId): PlayerState {
     vehicle: null,
     vehicleState: {},
     stats: { driving: 0, defense: 0 },
+    counters: {},
+    missions: {},
     mission: { status: "available", completedCount: 0 },
     career: { jobId: null, rank: 1, shifts: 0 },
     skills: [],

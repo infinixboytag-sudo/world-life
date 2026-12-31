@@ -75,3 +75,12 @@ Non encore implémenté : autres villes, transports (hors voiture), véhicules p
 ## 5. Note technique
 
 Le document mentionne Supabase. Le projet utilise désormais **Neon** (via Vercel) pour la sauvegarde cloud. Je conserve Neon, sauf décision contraire de votre part.
+
+## Lot 2 — statut (missions et scénario)
+
+- Implémenté : modèle commun de mission (id, objectif, lieu, récompense, difficulté, statut), missions quotidiennes (d1–d3), de carrière (c1) et sociales (so1, so2), chapitre 1 « De zéro à une vie de rêve » (s1–s5), limite de 3 missions actives.
+- Vérifié : typecheck et build sans erreur ; tests logiques Node (déblocage dans l'ordre, livraison qui valide s1, expiration quotidienne, plafond de 3) ; test navigateur Playwright : modal des missions (touche J), acceptation de « Courses au marché », toast de confirmation, aucune erreur de page.
+- Limites connues :
+  - s1 dit « Parle à Aïcha » mais son objectif ne compte que la livraison : l'étape de discussion n'est pas imposée.
+  - d2 : la clé `district:deido:remede` correspond au code, mais n'a pas été vérifiée jusqu'au bout dans le navigateur (achat réel à la pharmacie de Deido).
+  - Compteurs du bus et de la livraison non vérifiés en partie de jeu complète.

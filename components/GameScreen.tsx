@@ -12,7 +12,8 @@ import CareerModal from "./CareerModal";
 import SocialModal from "./SocialModal";
 import { CATALOG, CHARACTER_BY_ID, ITEM_BY_ID, JOB_BY_ID, LOCATIONS } from "@/game/data";
 import { getJobSalary } from "@/game/career";
-import { BUS, BUS_STOPS, BUS_STOP_BY_ID, DISTRICT_SCENES, ENCOUNTER_SCRIPTS, MAX_SKILL_LEVEL, VEHICLES, FUEL_PRICE, REPAIR_PRICE } from "@/game/data";
+import { BUS, BUS_STOPS, BUS_STOP_BY_ID, DISTRICT_SCENES, ENCOUNTER_SCRIPTS, MAX_ACTIVE_MISSIONS, MAX_SKILL_LEVEL, MISSIONS, VEHICLES, FUEL_PRICE, REPAIR_PRICE } from "@/game/data";
+import { evaluateMissions, featuredMission, missionProgress, startMission, withCounter } from "@/game/missions";
 import { sfx, setMuted, speak, startAmbient } from "@/game/sfx";
 import {
   acceptMission, completeMission, equipItem, formatCredits, formatTime,
@@ -25,7 +26,7 @@ import { clearGame, saveGame } from "@/game/save";
 import { getSyncId } from "@/game/cloud";
 import type { ActionResult, CrashKind, DriveStat, EncounterChoice, EncounterScript, NearbyInfo, PlayerState, SocialPersonId } from "@/game/types";
 
-type ModalType = "inventory" | "shop" | "map" | "pause" | "mission" | "rest" | "airport" | "career" | "social" | "transport" | "upkeep" | "skills" | "encounter" | "district" | "dialogue" | null;
+type ModalType = "inventory" | "shop" | "map" | "pause" | "mission" | "rest" | "airport" | "career" | "social" | "transport" | "upkeep" | "skills" | "encounter" | "district" | "missions" | "dialogue" | null;
 type UpkeepMode = "fuel" | "repair";
 
 
@@ -44,8 +45,8 @@ interface Dialogue {
 }
 
 export default function GameScreen({ initialState, onExit, onReset }: GameScreenProps) {
-  const [player, setPlayer] = useState<PlayerState>(initialState);
-  const playerRef = useRef<PlayerState>(initialState);
+  const [player, setPlayer] = useState<PlayerState>(() => evaluateMissions(initialState).state);
+  const playerRef = useRef<PlayerState>(player);
   const gameRef = useRef<GameCanvasHandle>(null);
   const toastTimer = useRef<number | null>(null);
   const [nearby, setNearby] = useState<NearbyInfo | null>(null);
@@ -84,17 +85,20 @@ export default function GameScreen({ initialState, onExit, onReset }: GameScreen
     setPlayer(next);
   };
 
-  const persist = (next: PlayerState) => {
-    const position = gameRef.current?.getPosition();
-    const saved = { ...next, position: position ?? next.position };
+  // Saves the state and updates missions; returns a line about missions completed by this change.
+  const persist = (next: PlayerState): string => {
+    const position = gameRef.current?.getPosition() ?? next.position;
+    const evaluated = evaluateMissions({ ...next, position });
+    const saved = { ...evaluated.state, position };
     playerRef.current = saved;
     setPlayer(saved);
     saveGame(saved);
+    return evaluated.completed.map((mission) => `Mission réussie : ${mission.title} (+${formatCredits(mission.reward.credits)})`).join(" · ");
   };
 
   const applyResult = (result: ActionResult, closeModal = false) => {
-    if (result.ok) persist(result.state);
-    showToast(result.message);
+    const extra = result.ok ? persist(result.state) : "";
+    showToast(extra ? `${result.message} · ${extra}` : result.message);
     if (closeModal) setModal(null);
     return result.ok;
   };
@@ -255,6 +259,9 @@ export default function GameScreen({ initialState, onExit, onReset }: GameScreen
       } else if (key === "i") {
         event.preventDefault();
         openModal("inventory");
+      } else if (key === "j") {
+        event.preventDefault();
+        openModal("missions");
       } else if (key === "c") {
         event.preventDefault();
         openModal("skills");
@@ -303,7 +310,11 @@ export default function GameScreen({ initialState, onExit, onReset }: GameScreen
       default: return { label: "PREMIÈRE MISSION", title: "Livraison express", text: "Parle à Aïcha devant le Studio Nomad.", progress: 0 };
     }
   };
-  const mission = missionCopy();
+  const featured = featuredMission(player);
+  const KIND_LABEL = { story: "CHAPITRE 1", daily: "QUOTIDIENNE", career: "CARRIÈRE", social: "SOCIALE" } as const;
+  const mission = featured
+    ? { label: KIND_LABEL[featured.mission.kind], title: featured.mission.title, text: featured.mission.description, progress: Math.round((featured.progress / featured.mission.goal.target) * 100) }
+    : missionCopy();
   const currentJob = player.career.jobId ? JOB_BY_ID[player.career.jobId] : null;
   const careerSalary = getJobSalary(player);
 
@@ -315,12 +326,13 @@ export default function GameScreen({ initialState, onExit, onReset }: GameScreen
 
   const handleAcceptMission = () => applyResult(acceptMission(playerRef.current), true);
   const handlePickup = () => applyResult(pickupPackage(playerRef.current), true);
-  const handleCompleteMission = () => applyResult(completeMission(playerRef.current), true);
+  const handleCompleteMission = () => applyResult(withCounter(completeMission(playerRef.current), "delivery"), true);
+  const handleStartMission = (missionId: string) => applyResult(startMission(playerRef.current, missionId));
   const handleRest = () => applyResult(restAtHome(playerRef.current), true);
 
   const handleBus = (destinationId: string) => {
     const from = transportStop;
-    const result = takeBus(playerRef.current, from, destinationId);
+    const result = withCounter(takeBus(playerRef.current, from, destinationId), "bus");
     if (!result.ok) {
       applyResult(result, true);
       return;
@@ -336,7 +348,8 @@ export default function GameScreen({ initialState, onExit, onReset }: GameScreen
     setModal(null);
     gameRef.current?.playBus(route, () => {
       gameRef.current?.moveTo(result.state.position.x, result.state.position.y);
-      persist(result.state);
+      const extra = persist(result.state);
+      if (extra) showToast(extra);
     });
   };
 
@@ -349,7 +362,7 @@ export default function GameScreen({ initialState, onExit, onReset }: GameScreen
   const handleDistrictOption = (optionId: string) => {
     if (!districtId) return;
     const option = DISTRICT_SCENES[districtId]?.options.find((item) => item.id === optionId);
-    const result = applyDistrictOption(playerRef.current, districtId, optionId);
+    const result = withCounter(applyDistrictOption(playerRef.current, districtId, optionId), `district:${districtId}`, `district:${districtId}:${optionId}`);
     if (!result.ok || !option) {
       showToast(result.message);
       return;
@@ -488,7 +501,7 @@ export default function GameScreen({ initialState, onExit, onReset }: GameScreen
           <h3>{mission.title}</h3>
           <p>{mission.text}</p>
           <div className="mission-progress"><span style={{ width: `${mission.progress}%` }} /></div>
-          <button onClick={() => openMission("aicha")}>Voir la mission <ArrowRight size={15} /></button>
+          <button onClick={() => openModal("missions")}>Voir les missions <ArrowRight size={15} /></button>
         </aside>
 
         <aside className="career-card">
@@ -499,7 +512,7 @@ export default function GameScreen({ initialState, onExit, onReset }: GameScreen
         </aside>
 
         <div className="hud-level"><span>NIVEAU {level}</span><div><i style={{ width: `${player.xp % 100}%` }} /></div><small>{player.xp % 100}/100 XP</small></div>
-        <div className="desktop-controls"><span><kbd>ZQSD</kbd> / flèches pour marcher</span><span><kbd>E</kbd> interagir</span><span><kbd>I</kbd> inventaire</span><span><kbd>C</kbd> compétences</span><span><kbd>M</kbd> carte</span></div>
+        <div className="desktop-controls"><span><kbd>ZQSD</kbd> / flèches pour marcher</span><span><kbd>E</kbd> interagir</span><span><kbd>I</kbd> inventaire</span><span><kbd>C</kbd> compétences</span><span><kbd>J</kbd> missions</span><span><kbd>M</kbd> carte</span></div>
 
         {nearby && !modal && (
           <div className="interaction-prompt">
@@ -609,6 +622,32 @@ export default function GameScreen({ initialState, onExit, onReset }: GameScreen
                     </button>
                   ))}
                 </div>
+              </>
+            )}
+
+            {modal === "missions" && (
+              <>
+                <p className="modal-intro">{Object.values(player.missions).filter((item) => item.status === "active").length}/{MAX_ACTIVE_MISSIONS} missions en cours. Les étapes du chapitre se débloquent dans l’ordre. Les autres se prennent sur ce tableau.</p>
+                {(["story", "daily", "career", "social"] as const).map((kind) => (
+                  <div key={kind}>
+                    <h3 className="transport-heading">{KIND_LABEL[kind]}</h3>
+                    <div className="transport-list">
+                      {MISSIONS.filter((item) => item.kind === kind).map((item) => {
+                        const progress = player.missions[item.id];
+                        const status = progress?.status ?? "available";
+                        const done = missionProgress(player, item);
+                        const takeable = item.kind !== "story" && status === "available";
+                        const label = status === "success" ? "Réussie" : status === "failed" ? "Expirée" : status === "active" ? "En cours" : item.kind === "story" ? "Verrouillée" : "Accepter";
+                        return (
+                          <button key={item.id} className={`transport-row ${status === "active" ? "owned" : ""}`} disabled={!takeable} onClick={() => handleStartMission(item.id)}>
+                            <span>{item.title} · {"★".repeat(item.difficulty)}<br /><small>{item.description}</small></span>
+                            <small>{done}/{item.goal.target} · {label}<br />+{formatCredits(item.reward.credits)} · +{item.reward.xp} XP</small>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                ))}
               </>
             )}
 
@@ -832,6 +871,7 @@ function getModalTitle(modal: ModalType, dialogue: Dialogue | null, socialRestau
   if (modal === "shop") return "Maison & Mode";
   if (modal === "transport") return "Ligne de bus";
   if (modal === "upkeep") return "Entretien";
+  if (modal === "missions") return "Missions";
   if (modal === "skills") return "Compétences";
   if (modal === "inventory") return "Inventaire";
   if (modal === "map") return "Carte de Douala";
@@ -848,6 +888,7 @@ function getModalEyebrow(modal: ModalType, dialogue: Dialogue | null, missionCon
   if (modal === "shop") return "BOUTIQUE · BONANJO";
   if (modal === "transport") return "BUS · VÉHICULES · TRAJETS";
   if (modal === "upkeep") return "ESSENCE · RÉVISION";
+  if (modal === "missions") return "CHAPITRE 1 · DE ZÉRO À UNE VIE DE RÊVE";
   if (modal === "skills") return "CONDUITE · DÉFENSE";
   if (modal === "inventory") return `${inventoryCount} ARTICLE(S)`;
   if (modal === "map") return "QUARTIERS & REPÈRES";

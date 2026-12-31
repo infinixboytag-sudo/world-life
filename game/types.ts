@@ -60,6 +60,8 @@ export interface PlayerState {
   vehicle: string | null;
   vehicleState: Record<string, VehicleCondition>;
   stats: Record<DriveStat, number>;
+  counters: Record<string, number>;
+  missions: Record<string, MissionProgress>;
   mission: {
     status: MissionStatus;
     completedCount: number;
@@ -158,4 +160,24 @@ export interface BusStop {
   district: string;
   x: number;
   y: number;
+}
+
+export type MissionKind = "story" | "daily" | "career" | "social";
+export type MissionStat = string; // "counter:<key>", "shifts", "vehicles", "rank" or "job"
+
+export interface MissionDefinition {
+  id: string;
+  kind: MissionKind;
+  title: string;
+  description: string;
+  place: string;
+  goal: { stat: MissionStat; target: number };
+  reward: { credits: number; xp: number; reputation?: number };
+  difficulty: 1 | 2 | 3;
+}
+
+export interface MissionProgress {
+  status: "available" | "active" | "success" | "failed";
+  base?: number;
+  day?: number;
 }

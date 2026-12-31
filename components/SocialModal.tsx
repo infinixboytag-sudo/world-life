@@ -4,6 +4,7 @@ import { useState } from "react";
 import { CalendarDays, MessageCircle, Sparkles, Utensils, Users, Wallet } from "lucide-react";
 import { SOCIAL_PEOPLE, SOCIAL_PERSON_BY_ID } from "@/game/data";
 import { eatAtRestaurant } from "@/game/logic";
+import { withCounter } from "@/game/missions";
 import { relationshipLabel, socialize, SOCIAL_ACTIVITIES } from "@/game/career";
 import type { ActionResult, PlayerState, SocialActivity, SocialPersonId } from "@/game/types";
 
@@ -49,7 +50,7 @@ export default function SocialModal({ player, initialPerson, restaurant = false,
           const locked = Boolean(activity.requiredRelationship && relationship < activity.requiredRelationship);
           const Icon = activityId === "talk" ? MessageCircle : activityId === "outing" ? Utensils : CalendarDays;
           return (
-            <button key={activityId} disabled={locked} onClick={() => onResult(socialize(player, personId, activityId))}>
+            <button key={activityId} disabled={locked} onClick={() => onResult(withCounter(socialize(player, personId, activityId), `social:${personId}:${activityId}`))}>
               <span className="social-activity-icon"><Icon size={20} /></span>
               <span><strong>{activity.name}</strong><small>{locked ? `Relation ${activity.requiredRelationship} requise` : activity.description}</small></span>
               <span className="social-gain">+{activity.relationship}<small>relation</small></span>

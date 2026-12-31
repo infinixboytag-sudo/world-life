@@ -1,4 +1,4 @@
-import type { BusStop, CatalogItem, CharacterDefinition, CharacterId, DistrictScene, EncounterScript, JobDefinition, SocialPersonId, TrainingDefinition, VehicleDefinition } from "./types";
+import type { BusStop, CatalogItem, CharacterDefinition, CharacterId, DistrictScene, EncounterScript, JobDefinition, MissionDefinition, SocialPersonId, TrainingDefinition, VehicleDefinition } from "./types";
 
 export const CHARACTERS: CharacterDefinition[] = [
   {
@@ -283,3 +283,20 @@ export const ENCOUNTER_SCRIPTS: EncounterScript[] = [
 
 // Bus route: the line runs along the avenue, and the Akwa stop is on the southern road.
 export const BUS_PATH_Y = 735;
+
+// Missions: story chapter 1 runs in order; daily, career and social missions are taken from the board.
+export const MISSIONS: MissionDefinition[] = [
+  { id: "s1", kind: "story", title: "Première livraison", description: "Parle à Aïcha, récupère le colis au Marché Central et livre-le au Studio Nomad.", place: "Studio Nomad · Marché Central", goal: { stat: "counter:delivery", target: 1 }, reward: { credits: 3000, xp: 60, reputation: 5 }, difficulty: 1 },
+  { id: "s2", kind: "story", title: "Premier poste", description: "Passe un entretien à l’Agence Emploi et décroche ton premier poste.", place: "Agence Emploi · Bonanjo", goal: { stat: "job", target: 1 }, reward: { credits: 1500, xp: 40 }, difficulty: 1 },
+  { id: "s3", kind: "story", title: "Découvrir Deido", description: "Prends le bus jusqu’à Deido et choisis une option à la pharmacie.", place: "Pharmacie de Deido", goal: { stat: "counter:district:deido", target: 1 }, reward: { credits: 1000, xp: 30 }, difficulty: 2 },
+  { id: "s4", kind: "story", title: "Premier véhicule", description: "Achète un vélo ou une moto à l’arrêt de bus.", place: "Arrêt de bus · Place du Wouri", goal: { stat: "vehicles", target: 1 }, reward: { credits: 1000, xp: 30 }, difficulty: 2 },
+  { id: "s5", kind: "story", title: "Une semaine à l’Agence", description: "Travaille trois journées pour ta carrière.", place: "Agence Emploi · Bonanjo", goal: { stat: "shifts", target: 3 }, reward: { credits: 2500, xp: 50 }, difficulty: 2 },
+  { id: "d1", kind: "daily", title: "Courses au marché", description: "Achète des fruits frais au marché de Bonamoussadi.", place: "Marché de Bonamoussadi", goal: { stat: "counter:district:bonamoussadi:fruits", target: 1 }, reward: { credits: 1200, xp: 10 }, difficulty: 1 },
+  { id: "d2", kind: "daily", title: "Remède pour la voisine", description: "Achète un remède à la pharmacie de Deido.", place: "Pharmacie de Deido", goal: { stat: "counter:district:deido:remede", target: 1 }, reward: { credits: 1000, xp: 10 }, difficulty: 1 },
+  { id: "d3", kind: "daily", title: "Trajet express", description: "Fais deux trajets en bus dans la journée.", place: "Lignes de bus", goal: { stat: "counter:bus", target: 2 }, reward: { credits: 800, xp: 10 }, difficulty: 1 },
+  { id: "c1", kind: "career", title: "Rang à gagner", description: "Atteins le rang 2 dans ton poste.", place: "Agence Emploi · Bonanjo", goal: { stat: "rank", target: 2 }, reward: { credits: 3000, xp: 80 }, difficulty: 3 },
+  { id: "so1", kind: "social", title: "Sortie avec Léa", description: "Organise une sortie avec Léa.", place: "Maison & Mode", goal: { stat: "counter:social:lea:outing", target: 1 }, reward: { credits: 1500, xp: 20, reputation: 3 }, difficulty: 2 },
+  { id: "so2", kind: "social", title: "Bavarder avec Kevin", description: "Parle deux fois à Kevin.", place: "Place du Wouri", goal: { stat: "counter:social:kevin:talk", target: 2 }, reward: { credits: 600, xp: 10 }, difficulty: 1 },
+];
+export const MISSION_BY_ID = Object.fromEntries(MISSIONS.map((mission) => [mission.id, mission])) as Record<string, MissionDefinition>;
+export const MAX_ACTIVE_MISSIONS = 3;
