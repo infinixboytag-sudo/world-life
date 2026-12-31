@@ -1,7 +1,7 @@
 'use client';
 import { Component, ReactNode, Suspense, useEffect, useState } from 'react';
 import { Canvas } from '@react-three/fiber';
-import { OrbitControls, useAnimations, useGLTF, Html } from '@react-three/drei';
+import { OrbitControls, useAnimations, useGLTF } from '@react-three/drei';
 import type { Mesh } from 'three';
 import ProceduralStudio from './ProceduralStudio';
 
@@ -80,7 +80,7 @@ export default function CharacterStudio() {
           <Canvas dpr={[1, 1.5]} camera={{ position: [0, 1.2, 3], fov: 35 }}>
             <hemisphereLight intensity={1.4} />
             <directionalLight position={[2, 4, 3]} intensity={2} />
-            <Suspense fallback={<Html center>Chargement d’Amara…</Html>}>
+            <Suspense fallback={null}>
               <Amara outfit={outfit} clip={clip} hidden={hidden} onReady={ready} />
             </Suspense>
             <OrbitControls target={[0, 0.9, 0]} minDistance={0.6} maxDistance={6} enablePan={false} />

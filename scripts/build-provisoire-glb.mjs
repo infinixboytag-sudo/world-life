@@ -6,6 +6,7 @@ import { writeFileSync, mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
 import * as THREE from 'three';
 import { GLTFExporter } from 'three/examples/jsm/exporters/GLTFExporter.js';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
 // GLTFExporter lit les Blob avec FileReader (absent de Node) : petit équivalent.
 if (typeof globalThis.FileReader === 'undefined') {
@@ -107,15 +108,18 @@ for (const [side, leg, knee, foot] of [['L', 'LeftUpLeg', 'LeftLeg', 'LeftFoot']
   part(bones[foot], `Body_Foot_${side}`, [0.13, 0.08, 0.24], [0, 0, 0], '#222222');
 }
 // Visage et cheveux (Hair_Updo)
-part(head, 'Body_Head', [0.26, 0.26, 0.26], [0, 0.13, 0], SKIN); // substitut cubique du crâne
+sphere(head, 'Body_Head', 0.13, [0, 0.13, 0], SKIN, 8);
 part(head, 'Eyes_L', [0.025, 0.02, 0.02], [-0.05, 0.14, 0.12], '#1a1a1a');
 part(head, 'Eyes_R', [0.025, 0.02, 0.02], [0.05, 0.14, 0.12], '#1a1a1a');
 sphere(head, 'Hair_Updo_1', 0.1, [0, 0.2, -0.07], AMARA.hair);
 sphere(head, 'Hair_Updo_2', 0.085, [0, 0.24, -0.02], AMARA.hair);
 part(head, 'Hair_Updo_3', [0.26, 0.05, 0.22], [0, 0.2, 0], AMARA.hair);
 // Accessoires : boucles d'oreilles (tête), bracelet (poignet gauche)
-sphere(head, 'Acc_Earrings', 0.02, [-0.13, 0.13, 0], AMARA.accessories.Acc_Earrings, 4);
-sphere(head, 'Acc_Earrings', 0.02, [0.13, 0.13, 0], AMARA.accessories.Acc_Earrings, 4);
+// Les deux boucles forment une seule pièce « Acc_Earrings » (un seul bouton dans le studio)
+{
+  const ear = (x) => new THREE.SphereGeometry(0.02, 4, 2).translate(x, 0.13, 0);
+  parts.push({ bone: head, name: 'Acc_Earrings', geo: mergeGeometries([ear(-0.13), ear(0.13)]), color: AMARA.accessories.Acc_Earrings });
+}
 torus(bones.LeftForeArm, 'Acc_Bracelet', 0.045, 0.013, [0, -0.2, 0], Math.PI / 2, AMARA.accessories.Acc_Bracelet);
 
 // ---- Fusion en SkinnedMesh (un seul squelette, un seul os par pièce) ----

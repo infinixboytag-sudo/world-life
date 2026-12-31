@@ -145,3 +145,9 @@ Le document mentionne Supabase. Le projet utilise désormais **Neon** (via Verce
 - Vérifié : le GLB s'affiche (copie temporaire en amara.glb, supprimée ensuite), squelette déformé, clip Walk animé.
 - Corrigé : boucles d'oreilles au niveau de la tête ; bracelet et montre aux poignets.
 - Problèmes connus : la tête est un cube dans le GLB ; en mode GLB le studio affiche une erreur React « unmount » (chemin du kit, non corrigé) ; le GLB ne contient pas les vraies pièces de AMARA.md.
+
+### Lot 9 — Phase 3 quater (corrections du GLB provisoire)
+
+- Tête du GLB remplacée par une sphère ; boucles d'oreilles fusionnées en une seule pièce (un seul bouton).
+- Erreur React « unmount » du chemin GLB corrigée : le fallback `Html` de Suspense a été retiré (vérifié en navigateur, plus d'erreur).
+- `amara.glb` toujours absent du Drive. Le studio reste en mode provisoire.
