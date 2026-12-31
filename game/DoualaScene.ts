@@ -83,6 +83,8 @@ export default class DoualaScene extends Phaser.Scene {
   private attacker?: Phaser.GameObjects.Container;
   private stepDistance = 0;
   private crashCooldown = 0;
+  private lightPoles: Phaser.GameObjects.Arc[] = [];
+  private lightRedNow: boolean | null = null;
 
   private state!: PlayerState;
   private player!: Phaser.GameObjects.Container;
@@ -119,6 +121,7 @@ export default class DoualaScene extends Phaser.Scene {
     this.createNpcs();
     this.createPlayer();
     this.createCars();
+    this.createTrafficLights();
     this.createWaypoint();
     this.setupInput();
     this.syncState(this.state);
@@ -427,6 +430,19 @@ export default class DoualaScene extends Phaser.Scene {
     });
   }
 
+  // Traffic lights at the crossing: east-west traffic stops on red (7 s per phase).
+  private createTrafficLights() {
+    [900, 1100].forEach((x) => {
+      this.add.rectangle(x, 600, 6, 52, 0x18263b).setDepth(5);
+      const light = this.add.circle(x, 572, 7, 0x80ed99).setStrokeStyle(2, 0x0b1220, 0.6).setDepth(6);
+      this.lightPoles.push(light);
+    });
+  }
+
+  private lightIsRed(time: number) {
+    return Math.floor(time / 7000) % 2 === 1;
+  }
+
   private createWaypoint() {
     this.waypoint = this.add.container(0, 0, [
       this.add.circle(0, 0, 28, 0xf4d35e, 0.18).setStrokeStyle(3, 0xf4d35e, 0.9),
@@ -600,8 +616,19 @@ export default class DoualaScene extends Phaser.Scene {
   public update(time: number, delta: number) {
     if (!this.player) return;
     this.updatePedestrians(delta);
+    const red = this.lightIsRed(time);
+    if (red !== this.lightRedNow) {
+      this.lightRedNow = red;
+      this.lightPoles.forEach((light) => light.setFillStyle(red ? 0xe76f51 : 0x80ed99));
+    }
     this.cars.forEach((car) => {
       car.hitCooldown = Math.max(0, car.hitCooldown - delta / 1000);
+      // Cars on the avenue queue before the crossing when the light is red.
+      const queued = red && car.y < 900 && (
+        (car.direction > 0 && car.container.x > 800 && car.container.x < 900)
+        || (car.direction < 0 && car.container.x < 1200 && car.container.x > 1100)
+      );
+      if (queued) return;
       car.container.x += car.speed * car.direction * (delta / 1000);
       if (car.direction > 0 && car.container.x > WORLD.width + 80) car.container.x = -80;
       if (car.direction < 0 && car.container.x < -80) car.container.x = WORLD.width + 80;
@@ -798,6 +825,13 @@ export default class DoualaScene extends Phaser.Scene {
       this.add.circle(-44, 28, 11, 0x18263b),
       this.add.circle(44, 28, 11, 0x18263b),
     ]).setDepth(70);
+    // Passengers sway with the ride.
+    const passengerColors = [0x7a4a32, 0x5b3526, 0x8c5a3c, 0x7a4a32];
+    passengerColors.forEach((color, i) => {
+      const head = this.add.circle(-48 + i * 32, -12, 7, color).setStrokeStyle(1, 0x0b1220, 0.5);
+      bus.add(head);
+      this.tweens.add({ targets: head, y: -10, duration: 380 + i * 60, yoyo: true, repeat: -1, ease: "Sine.easeInOut" });
+    });
     this.cameras.main.startFollow(bus, true, 0.15, 0.15);
     const engine = this.time.addEvent({ delay: 420, loop: true, callback: () => sfx.whoosh() });
 

@@ -246,6 +246,39 @@ export const ENCOUNTER_SCRIPTS: EncounterScript[] = [
       flee: { success: "Il n’aime pas courir après toi. Il repart.", failure: "Il te coupe la route et prend 150 crédits.", neutral: "" },
     },
   },
+  {
+    attacker: "Une vendeuse de cartes",
+    title: "Une vendeuse de cartes",
+    text: "« Carte de recharge, pas cher ! Allez, prends-en deux, je te fais un prix d’ami. »",
+    replies: {
+      pay: { success: "", failure: "", neutral: "« Merci, tu es un vrai ami ! » Elle te glisse une carte et repart." },
+      talk: { success: "« Ah, tu n’as pas besoin ? Pas de souci, bonne journée ! »", failure: "« Tu fais le fier ? » Elle crie un moment dans ton dos.", neutral: "" },
+      weapon: { success: "Elle lâche ses cartes et court. Tu ramasses une carte par terre.", failure: "Elle t’esquive et ses copains te prennent 400 crédits.", neutral: "" },
+      flee: { success: "Elle rit et retourne à son étal.", failure: "Elle t’insulte et te suit jusqu’au carrefour, puis prend 150 crédits.", neutral: "" },
+    },
+  },
+  {
+    attacker: "Un faux guide",
+    title: "Un faux guide",
+    text: "« Tu cherches quelque chose ? Je connais tous les raccourcis de Bonamoussadi. Juste cinq cents francs. »",
+    replies: {
+      pay: { success: "", failure: "", neutral: "« Suis-moi, je te montre le raccourci ! » Il te mène dans la mauvaise rue, puis disparaît." },
+      talk: { success: "« Tu connais déjà le quartier ? Bien ! » Il s’en va en hochant la tête.", failure: "« Tu ne me crois pas ? » Il te suit à pas pressés.", neutral: "" },
+      weapon: { success: "Il tombe en arrière en lâchant son carnet de faux plans.", failure: "Il esquive et prend 400 crédits à ton portefeuille ouvert.", neutral: "" },
+      flee: { success: "Il ne court pas plus vite que toi.", failure: "Il te rattrape et prend 150 crédits, sans se fâcher.", neutral: "" },
+    },
+  },
+  {
+    attacker: "Un homme pressé",
+    title: "Un homme pressé",
+    text: "Il te bouscule en courant vers l’arrêt, puis revient en criant qu’il a raté son bus. Il tend la main.",
+    replies: {
+      pay: { success: "", failure: "", neutral: "« Merci, mon frère, tu me sauves ! » Il court vers l’arrêt." },
+      talk: { success: "« Ah, je vais attendre le suivant alors. » Il s’assied sur le banc.", failure: "« Tu n’as pas de cœur ! » Il te bloque le passage un moment.", neutral: "" },
+      weapon: { success: "Il trébuche et s’assoit sur le trottoir, surpris.", failure: "Il t’écarte d’un geste et emporte 400 crédits.", neutral: "" },
+      flee: { success: "Il a déjà raté son bus, il ne s’acharne pas.", failure: "Il te suit jusqu’au bus et prend 150 crédits au passage.", neutral: "" },
+    },
+  },
 ];
 
 // Bus route: the line runs along the avenue, and the Akwa stop is on the southern road.

@@ -14,8 +14,12 @@ function context(): AudioContext | null {
   return ctx;
 }
 
+let ambientGain: GainNode | null = null;
+const AMBIENT_VOLUME = 0.05;
+
 export function setMuted(value: boolean) {
   muted = value;
+  if (ambientGain) ambientGain.gain.value = value ? 0 : AMBIENT_VOLUME;
   if (value && typeof window !== "undefined" && "speechSynthesis" in window) window.speechSynthesis.cancel();
 }
 
@@ -64,4 +68,46 @@ export function speak(text: string, pitch = 1) {
   const voice = synth.getVoices().find((item) => item.lang.toLowerCase().startsWith("fr"));
   if (voice) utterance.voice = voice;
   synth.speak(utterance);
+}
+
+// City ambience: a soft low-passed noise bed, with occasional horns and motorbike buzzes.
+// Starts once the player has interacted with the page (browsers require it for audio).
+let ambientStarted = false;
+
+export function startAmbient() {
+  const audio = context();
+  if (!audio || ambientStarted) return;
+  ambientStarted = true;
+  const buffer = audio.createBuffer(1, audio.sampleRate * 2, audio.sampleRate);
+  const data = buffer.getChannelData(0);
+  let last = 0;
+  for (let i = 0; i < data.length; i += 1) {
+    last = (last + 0.02 * (Math.random() * 2 - 1)) / 1.02;
+    data[i] = last * 3.5;
+  }
+  const source = audio.createBufferSource();
+  source.buffer = buffer;
+  source.loop = true;
+  const filter = audio.createBiquadFilter();
+  filter.type = "lowpass";
+  filter.frequency.value = 600;
+  ambientGain = audio.createGain();
+  ambientGain.gain.value = muted ? 0 : AMBIENT_VOLUME;
+  source.connect(filter).connect(ambientGain).connect(audio.destination);
+  source.start();
+  scheduleEvent();
+}
+
+function scheduleEvent() {
+  const delay = 6000 + Math.random() * 10000;
+  window.setTimeout(() => {
+    const roll = Math.random();
+    if (roll < 0.6) {
+      tone(440, 0.22, "square", 0.025);
+      tone(554, 0.22, "square", 0.02, undefined, 0.05);
+    } else {
+      tone(90, 0.5, "sawtooth", 0.012, 70);
+    }
+    scheduleEvent();
+  }, delay);
 }

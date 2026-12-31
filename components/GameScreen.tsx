@@ -13,7 +13,7 @@ import SocialModal from "./SocialModal";
 import { CATALOG, CHARACTER_BY_ID, ITEM_BY_ID, JOB_BY_ID, LOCATIONS } from "@/game/data";
 import { getJobSalary } from "@/game/career";
 import { BUS, BUS_STOPS, BUS_STOP_BY_ID, DISTRICT_SCENES, ENCOUNTER_SCRIPTS, MAX_SKILL_LEVEL, VEHICLES, FUEL_PRICE, REPAIR_PRICE } from "@/game/data";
-import { sfx, setMuted, speak } from "@/game/sfx";
+import { sfx, setMuted, speak, startAmbient } from "@/game/sfx";
 import {
   acceptMission, completeMission, equipItem, formatCredits, formatTime,
   levelFromXp, pickupPackage, purchaseItem, restAtHome,
@@ -223,6 +223,17 @@ export default function GameScreen({ initialState, onExit, onReset }: GameScreen
         break;
     }
   };
+
+  // Ambience starts on the first click or key press (browsers block audio before that).
+  useEffect(() => {
+    const start = () => startAmbient();
+    window.addEventListener("pointerdown", start, { once: true });
+    window.addEventListener("keydown", start, { once: true });
+    return () => {
+      window.removeEventListener("pointerdown", start);
+      window.removeEventListener("keydown", start);
+    };
+  }, []);
 
   useEffect(() => {
     gameRef.current?.setUiBlocked(modal !== null);
