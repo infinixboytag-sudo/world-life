@@ -103,3 +103,10 @@ Le document mentionne Supabase. Le projet utilise désormais **Neon** (via Verce
 - Démission volontaire (réputation −2).
 - Vérifié sur la version locale : embauche, deux retards puis troisième retard = licenciement, démission, embauche d'un Vendeur.
 - Non fait dans ce lot : horaires détaillés (créneaux par journée), gestion d'une journée de repos, et réglage fin des retards selon l'heure réelle du jeu.
+
+## Lot 8 — Passage en 3D (en cours)
+
+- Choix utilisateur : rendu PS3 réaliste, vue de dessus 3D, jeu entier converti en 3D.
+- Prototype : route `/3d` (Three.js, `components/Prototype3D.tsx`). Bonanjo avec route, trottoirs, bâtiments, arbres, arrêt de bus, ombres douces et un personnage contrôlable. Matériaux procéduraux uniquement (aucun modèle ni texture externe).
+- Limites : pas encore de véhicules, PNJ, bus, missions ni interactions. La vue PS3 demande des modèles et textures de qualité, à fournir ou à créer.
+- Étapes restantes : (1) portage de la scène Phaser vers la 3D (déplacements, interactions, véhicules, bus) ; (2) PNJ, trafic et collisions ; (3) rendu final et optimisation mobile.
