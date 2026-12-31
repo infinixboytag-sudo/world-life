@@ -93,3 +93,13 @@ Le document mentionne Supabase. Le projet utilise désormais **Neon** (via Verce
 - Correction : la récompense de s1 n'ajoute plus de crédits en plus du paiement de la livraison (3 000 cr versés une seule fois ; XP et réputation conservés).
 - Vérifié sur un serveur local : livraison refusée sans discussion, puis succès après discussion, paiement unique, s2 débloquée.
 - Limite : la progression de carrière (c1) a été testée avec un rang fixé à 2, pas par le travail.
+
+## Lot 3 — carrière élargie (statut)
+
+- Échelle de salaires retenue (choix utilisateur) : échelle intermédiaire. Livreur 1 200 cr, Vendeur 1 400, Téléconseiller 1 000, Réceptionniste 1 600, Chauffeur 2 000, Assistant mode 1 800, Technicien digital 3 500 (était 2 400), Comptable 4 000 cr par journée, avant le bonus de rang (+35 % par rang).
+- Nouveaux métiers avec entretien : Téléconseiller, Vendeur, Chauffeur, Réceptionniste, Comptable (Technicien existait déjà).
+- Performance (0–100, départ 50, +3 par journée à l'heure) et retards : une journée commencée avec une humeur inférieure à 40 compte comme retard (salaire −20 %, performance −10).
+- Licenciement automatique : performance à 0 ou trois retards (réputation −5).
+- Démission volontaire (réputation −2).
+- Vérifié sur la version locale : embauche, deux retards puis troisième retard = licenciement, démission, embauche d'un Vendeur.
+- Non fait dans ce lot : horaires détaillés (créneaux par journée), gestion d'une journée de repos, et réglage fin des retards selon l'heure réelle du jeu.

@@ -4,7 +4,7 @@ import { useState } from "react";
 import { ArrowLeft, ArrowRight, Briefcase, Check, Clock, GraduationCap, TrendingUp, Wallet, Zap } from "lucide-react";
 import { JOBS, JOB_BY_ID, TRAININGS } from "@/game/data";
 import { formatCredits, levelFromXp } from "@/game/logic";
-import { getJobRequirement, getJobSalary, passInterview, promote, train, workShift } from "@/game/career";
+import { getJobRequirement, getJobSalary, passInterview, promote, resignJob, train, workShift } from "@/game/career";
 import type { ActionResult, PlayerState } from "@/game/types";
 
 interface CareerModalProps {
@@ -57,7 +57,11 @@ export default function CareerModal({ player, onResult }: CareerModalProps) {
         <div className="career-actions">
           <button className="button button-primary" onClick={() => onResult(workShift(player))}><Zap size={16} /> Travailler · +{formatCredits(salary)}</button>
           <button className="button button-secondary" onClick={() => onResult(promote(player))}><TrendingUp size={16} /> {player.career.rank >= 3 ? "Rang maximal" : "Demander une promotion"}</button>
+          <button className="text-button" onClick={() => onResult(resignJob(player))}>Démissionner</button>
         </div>
+      )}
+      {currentJob && (
+        <p className="modal-footnote">Performance {player.career.performance}/100 · Retards {player.career.lates}/3 · Une journée commencée avec une humeur inférieure à 40 compte comme retard. Trois retards ou une performance à 0 mènent au licenciement.</p>
       )}
       {currentJob && player.career.rank < 3 && (
         <div className="promotion-progress">

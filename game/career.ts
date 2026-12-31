@@ -89,30 +89,59 @@ export function passInterview(state: PlayerState, jobId: string, answerId: strin
       mood: clamp(state.mood + 5),
       reputation: clamp(state.reputation + 2),
       xp: state.xp + 20,
-      career: { jobId: job.id, rank: 1, shifts: 0 },
+      career: { jobId: job.id, rank: 1, shifts: 0, performance: 50, lates: 0 },
     },
     message: `Embauché comme ${job.name} · ${job.company}.`,
     ok: true,
   };
 }
 
+// Resets the career to “no job” (after a dismissal or a resignation).
+function clearCareer(state: PlayerState): PlayerState {
+  return { ...state, career: { jobId: null, rank: 1, shifts: 0, performance: 50, lates: 0 } };
+}
+
+// A shift started with a low mood counts as late: pay is reduced and performance drops.
+// On time: performance improves. Performance 0 or 3 late shifts ends the job.
 export function workShift(state: PlayerState): ActionResult {
   const job = JOB_BY_ID[state.career.jobId ?? ""];
   if (!job) return { state, message: "Trouve d’abord un emploi à l’Agence Emploi.", ok: false };
   if (state.energy < job.energyCost) return { state, message: `Il te faut ${job.energyCost} points d’énergie pour cette journée.`, ok: false };
-  const salary = getJobSalary(state);
+  const late = state.mood < 40;
+  const fullSalary = getJobSalary(state);
+  const salary = late ? Math.round(fullSalary * 0.8) : fullSalary;
+  const lates = state.career.lates + (late ? 1 : 0);
+  const performance = clamp(state.career.performance + (late ? -10 : 3), 0, 100);
+  const worked: PlayerState = {
+    ...state,
+    ...advanceTime(state, 240),
+    credits: state.credits + salary,
+    energy: clamp(state.energy - job.energyCost),
+    mood: clamp(state.mood - 8),
+    reputation: clamp(state.reputation + 2),
+    xp: state.xp + 30,
+    career: { ...state.career, shifts: state.career.shifts + 1, performance, lates },
+  };
+  const pay = `+${salary.toLocaleString("fr-FR")} crédits`;
+  if (performance <= 0 || lates >= 3) {
+    const reason = lates >= 3 ? "trois retards" : "performance trop faible";
+    return {
+      state: { ...clearCareer(worked), reputation: clamp(worked.reputation - 5) },
+      message: `Licenciement · ${job.company} met fin à ton poste (${reason}). Journée payée ${pay}.`,
+      ok: true,
+    };
+  }
+  const note = late ? " Journée en retard : salaire réduit de 20 %." : "";
+  return { state: worked, message: `Journée terminée · ${pay} · +30 XP.${note}`, ok: true };
+}
+
+// Resignation: no penalty to money, a small reputation cost.
+export function resignJob(state: PlayerState): ActionResult {
+  const job = JOB_BY_ID[state.career.jobId ?? ""];
+  if (!job) return { state, message: "Tu n’as pas de poste à quitter.", ok: false };
   return {
-    state: {
-      ...state,
-      ...advanceTime(state, 240),
-      credits: state.credits + salary,
-      energy: clamp(state.energy - job.energyCost),
-      mood: clamp(state.mood - 8),
-      reputation: clamp(state.reputation + 2),
-      xp: state.xp + 30,
-      career: { ...state.career, shifts: state.career.shifts + 1 },
-    },
-    message: `Journée terminée · +${salary.toLocaleString("fr-FR")} crédits · +30 XP.`,
+    state: { ...clearCareer(state), reputation: clamp(state.reputation - 2) },
+    message: `Démission de ${job.company}. Tu peux repostuler à l’Agence Emploi.`,
     ok: true,
   };
 }

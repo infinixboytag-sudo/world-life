@@ -12,6 +12,8 @@ export interface CareerState {
   jobId: string | null;
   rank: number;
   shifts: number;
+  performance: number; // 0–100, starts at 50 when hired; a dismissal happens at 0
+  lates: number; // shifts started in a bad state (mood below 40); 3 late shifts lead to dismissal
 }
 
 export interface JobDefinition {

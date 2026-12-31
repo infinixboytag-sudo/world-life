@@ -34,7 +34,7 @@ export function getInitialState(characterId: CharacterId): PlayerState {
     counters: {},
     missions: {},
     mission: { status: "available", completedCount: 0 },
-    career: { jobId: null, rank: 1, shifts: 0 },
+    career: { jobId: null, rank: 1, shifts: 0, performance: 50, lates: 0 },
     skills: [],
     relationships: { kevin: 10, lea: 5, aicha: 15 },
     position: { ...START_POSITION },
