@@ -3,6 +3,7 @@ import { Component, ReactNode, Suspense, useEffect, useState } from 'react';
 import { Canvas } from '@react-three/fiber';
 import { OrbitControls, useAnimations, useGLTF, Html } from '@react-three/drei';
 import type { Mesh } from 'three';
+import ProceduralStudio from './ProceduralStudio';
 
 const URL = '/assets/characters/amara/amara.glb';
 const OUTFITS = { Casual: 'Outfit_Casual_', Professionnelle: 'Outfit_Pro_', Voyage: 'Outfit_Travel_' };
@@ -65,8 +66,7 @@ export default function CharacterStudio() {
   }, []);
 
   if (status === 'check') return <p>Recherche du modèle…</p>;
-  if (status === 'missing')
-    return <p role="alert">Fichier absent : placez amara.glb dans public/assets/characters/amara/.</p>;
+  if (status === 'missing') return <ProceduralStudio />;
 
   const button = (label: string, active: boolean, onClick: () => void) =>
     <button key={label} aria-pressed={active} onClick={onClick}

@@ -126,3 +126,13 @@ Le document mentionne Supabase. Le projet utilise désormais **Neon** (via Verce
 - Non fait : aperçu réel, tests PC et téléphone (impossible sans GLB), animations Sprint, Jump, Sit, Stand, Phone, Dance, Work, Sleep, Drive (le validateur n'exige que Idle, Walk, Run, Turn, Talk).
 - Vérifié : `npm run typecheck` sans erreur ; `validate-glb.mjs` échoue sur fichier absent, comme attendu.
 - Prochaine étape : déposer `amara.glb` dans `public/assets/characters/amara/`, lancer `node scripts/validate-glb.mjs`, puis tester sur PC et téléphone.
+
+### Lot 9 — Phase 3 bis (personnages PS2 provisoires)
+
+- amara.glb toujours absent du Drive (dossier `amara` : LISEZ-MOI.txt et AMARA.md seulement). Le studio affiche donc des personnages provisoires PS2 construits dans le code, avec bandeau « MODÈLE PROVISOIRE ».
+- Trois personnages : Amara, Malik, Noah (`components/character-studio/characters.ts`). Couleurs et coiffures d'après les planches du Drive (`personnage 3D`).
+- Tenues : Amara « Voyage », Malik « Casual », Noah « Professionnelle » viennent des planches. Les autres tenues sont des propositions marquées « (à valider) ».
+- Animations codées : Idle, Walk, Run, Turn, Talk, Dance, Sit, Phone. Sprint, Jump, Drive, Work et Sleep ne sont pas faits.
+- Vérifié : typecheck sans erreur ; captures PC et téléphone de Amara, Malik et Noah dans Chromium ; aucune erreur de script (seul le 404 du GLB absent).
+- Non vérifié : animations en mouvement fluide sur téléphone réel ; le rendu PS2 reste volontairement simple.
+- Quand amara.glb arrivera, le studio le chargera à la place de ce rendu provisoire.
