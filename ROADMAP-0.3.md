@@ -110,3 +110,19 @@ Le document mentionne Supabase. Le projet utilise désormais **Neon** (via Verce
 - Prototype : route `/3d` (Three.js, `components/Prototype3D.tsx`). Bonanjo avec route, trottoirs, bâtiments, arbres, arrêt de bus, ombres douces et un personnage contrôlable. Matériaux procéduraux uniquement (aucun modèle ni texture externe).
 - Limites : pas encore de véhicules, PNJ, bus, missions ni interactions. La vue PS3 demande des modèles et textures de qualité, à fournir ou à créer.
 - Étapes restantes : (1) portage de la scène Phaser vers la 3D (déplacements, interactions, véhicules, bus) ; (2) PNJ, trafic et collisions ; (3) rendu final et optimisation mobile.
+
+## Lot 9 — Character Studio 3D (en cours)
+
+- Phase 1 (audit) : Next 16.5, React 19.3, Phaser 3.90 (jeu 2D actuel), Three.js 0.170 (prototype `/3d`). Aucun fichier .glb dans le projet. Supabase n'était pas encore utilisé dans le code. La sauvegarde cloud passe par `app/api/save`.
+- Phase 2 (outils) : ajout de @react-three/fiber 9 et @react-three/drei 10, compatibles avec React 19 et Three.js 0.170. Typecheck sans erreur.
+- Choix utilisateur : les modèles GLB sont fournis par l'utilisateur ; Supabase est ajouté pour les comptes joueurs ; on construit le studio d'abord avec un personnage provisoire clairement marqué comme tel.
+- Phases suivantes : 3 (studio avec personnage provisoire), 4 (animations : idle, walk, run, sprint, jump, turn, sit, stand, talk, phone, dance, work, sleep, drive), 5 (vêtements modulaires), 6 (Malik et Noah), 7 (sauvegarde locale puis Supabase), 8 (tests PC et téléphone, déploiement).
+
+### Lot 9 — Phase 3 (kit Drive intégré, modèle absent)
+
+- Kit Drive intégré : `app/character-studio/page.tsx`, `components/character-studio/CharacterStudio.tsx`, `scripts/validate-glb.mjs`. Le dossier `public/assets/characters/amara/` est prévu pour `amara.glb`, qui n'a PAS encore été fourni.
+- Comportement actuel de `/character-studio` sans GLB : message « Fichier absent » (HTTP 404 vérifié en dev). Aucun mannequin n'est affiché comme personnage final.
+- Ce qui est en place dans le code : sélection de tenue (Casual, Professionnelle, Voyage) par visibilité des pièces `Outfit_*`, bascule des accessoires `Acc_*`, boutons d'animation lus depuis le GLB, OrbitControls (zoom et rotation).
+- Non fait : aperçu réel, tests PC et téléphone (impossible sans GLB), animations Sprint, Jump, Sit, Stand, Phone, Dance, Work, Sleep, Drive (le validateur n'exige que Idle, Walk, Run, Turn, Talk).
+- Vérifié : `npm run typecheck` sans erreur ; `validate-glb.mjs` échoue sur fichier absent, comme attendu.
+- Prochaine étape : déposer `amara.glb` dans `public/assets/characters/amara/`, lancer `node scripts/validate-glb.mjs`, puis tester sur PC et téléphone.
