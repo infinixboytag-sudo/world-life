@@ -1,4 +1,4 @@
-import { CHARACTER_BY_ID, ITEM_BY_ID, MISSION_REWARD, MISSION_XP, START_POSITION } from "./data";
+import { BUS, CHARACTER_BY_ID, ITEM_BY_ID, LOCATIONS, MISSION_REWARD, MISSION_XP, START_POSITION, VEHICLE_BY_ID } from "./data";
 import type { ActionResult, CharacterId, PlayerState } from "./types";
 
 export const clamp = (value: number, min = 0, max = 100) => Math.max(min, Math.min(max, value));
@@ -27,6 +27,8 @@ export function getInitialState(characterId: CharacterId): PlayerState {
     minutes: 9 * 60,
     inventory: ["tshirt-base"],
     equipped: ["tshirt-base"],
+    vehicles: [],
+    vehicle: null,
     mission: { status: "available", completedCount: 0 },
     career: { jobId: null, rank: 1, shifts: 0 },
     skills: [],
@@ -163,4 +165,58 @@ export function eatAtRestaurant(state: PlayerState): ActionResult {
 
 export function characterPerk(characterId: CharacterId) {
   return CHARACTER_BY_ID[characterId].perkDescription;
+}
+
+// Vehicles: buying one adds it to the garage and equips it straight away.
+export function buyVehicle(state: PlayerState, vehicleId: string): ActionResult {
+  const vehicle = VEHICLE_BY_ID[vehicleId];
+  if (!vehicle) return { state, message: "Ce véhicule n'existe pas.", ok: false };
+  if (state.vehicles.includes(vehicleId)) return equipVehicle(state, vehicleId);
+  if (state.credits < vehicle.price) return { state, message: `Il te faut ${formatCredits(vehicle.price)} pour ce véhicule.`, ok: false };
+  return {
+    state: {
+      ...state,
+      credits: state.credits - vehicle.price,
+      vehicles: [...state.vehicles, vehicleId],
+      vehicle: vehicleId,
+    },
+    message: `${vehicle.name} acheté et équipé.`,
+    ok: true,
+  };
+}
+
+// Equips an owned vehicle, or walks again when vehicleId is null.
+export function equipVehicle(state: PlayerState, vehicleId: string | null): ActionResult {
+  if (vehicleId === null) {
+    return { state: { ...state, vehicle: null }, message: "Tu marches à nouveau.", ok: true };
+  }
+  if (!state.vehicles.includes(vehicleId)) return { state, message: "Tu ne possèdes pas ce véhicule.", ok: false };
+  const vehicle = VEHICLE_BY_ID[vehicleId];
+  if (state.vehicle === vehicleId) return { state: { ...state, vehicle: null }, message: `${vehicle.name} garé.`, ok: true };
+  return { state: { ...state, vehicle: vehicleId }, message: `${vehicle.name} équipé.`, ok: true };
+}
+
+export function speedMultiplier(vehicleId: string | null) {
+  return vehicleId && VEHICLE_BY_ID[vehicleId] ? VEHICLE_BY_ID[vehicleId].speedMultiplier : 1;
+}
+
+// Bus: pays the fare, spends time and drops the player next to the chosen place.
+export function takeBus(state: PlayerState, destinationId: string): ActionResult {
+  const destination = LOCATIONS.find((location) => location.id === destinationId);
+  if (!destination || !(BUS.destinations as readonly string[]).includes(destinationId)) {
+    return { state, message: "Cette destination n'est pas desservie.", ok: false };
+  }
+  if (state.credits < BUS.fare) return { state, message: `Il te faut ${BUS.fare} crédits pour le bus.`, ok: false };
+  const time = advanceTime(state, BUS.minutes);
+  return {
+    state: {
+      ...state,
+      credits: state.credits - BUS.fare,
+      energy: clamp(state.energy - 2),
+      ...time,
+      position: { x: destination.x, y: destination.y + 90 },
+    },
+    message: `Bus vers ${destination.name} · -${BUS.fare} crédits.`,
+    ok: true,
+  };
 }

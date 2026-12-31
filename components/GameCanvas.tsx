@@ -11,6 +11,7 @@ export interface GameCanvasHandle {
   setUiBlocked: (blocked: boolean) => void;
   getPosition: () => { x: number; y: number };
   setWaypoint: (id: string) => void;
+  moveTo: (x: number, y: number) => void;
 }
 
 interface GameCanvasProps {
@@ -39,6 +40,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, GameCanvasProps>(function GameCa
     setUiBlocked: (blocked) => sceneRef.current?.setUiBlocked(blocked),
     getPosition: () => sceneRef.current?.getPosition() ?? initialState.position,
     setWaypoint: (id) => sceneRef.current?.setWaypoint(id),
+    moveTo: (x, y) => sceneRef.current?.moveTo(x, y),
   }), [initialState.position]);
 
   useEffect(() => {

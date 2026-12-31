@@ -1,5 +1,5 @@
 import * as Phaser from "phaser";
-import { CHARACTER_BY_ID, ITEM_BY_ID, LOCATIONS, WORLD } from "./data";
+import { CHARACTER_BY_ID, ITEM_BY_ID, LOCATIONS, VEHICLE_BY_ID, WORLD } from "./data";
 import type { NearbyInfo, PlayerState } from "./types";
 
 interface Interactable {
@@ -65,6 +65,8 @@ export default class DoualaScene extends Phaser.Scene {
   private facingLeft = false;
   private nearbyKey = "";
   private waypoint?: Phaser.GameObjects.Container;
+  private vehicleVisual?: Phaser.GameObjects.Container;
+  private vehicleId: string | null = null;
   private packageObject?: Phaser.GameObjects.Container;
 
   constructor() {
@@ -208,7 +210,7 @@ export default class DoualaScene extends Phaser.Scene {
     this.interactables = LOCATIONS.map((location) => ({
       id: location.id,
       name: location.name,
-      action: location.id === "aicha" ? "Parler" : location.id === "boutique" ? "Entrer" : location.id === "maison" ? "Se reposer" : location.id === "kevin" ? "Vie sociale" : location.id === "emploi" ? "Postuler" : location.id === "restaurant" ? "Manger" : "Explorer",
+      action: location.id === "aicha" ? "Parler" : location.id === "boutique" ? "Entrer" : location.id === "maison" ? "Se reposer" : location.id === "kevin" ? "Vie sociale" : location.id === "emploi" ? "Postuler" : location.id === "restaurant" ? "Manger" : location.id === "bus" ? "Prendre le bus" : "Explorer",
       x: location.x,
       y: location.y,
       radius: 105,
@@ -223,6 +225,7 @@ export default class DoualaScene extends Phaser.Scene {
       maison: { text: "H", color: 0x6c63ff },
       marche: { text: "!", color: 0xf4d35e },
       aeroport: { text: "P", color: 0xa5d8ff },
+      bus: { text: "B", color: 0x80ed99 },
     };
     Object.entries(markerData).forEach(([id, data], index) => {
       const item = this.interactables.find((interactable) => interactable.id === id);
@@ -421,9 +424,31 @@ export default class DoualaScene extends Phaser.Scene {
     this.waypoint.setPosition(location.x, location.y - 110).setVisible(true);
   }
 
+  // Draws a simple two-wheeler under the player, or removes it when walking.
+  private setVehicleVisual(vehicleId: string | null) {
+    this.vehicleId = vehicleId;
+    this.vehicleVisual?.destroy();
+    this.vehicleVisual = undefined;
+    const vehicle = vehicleId ? VEHICLE_BY_ID[vehicleId] : undefined;
+    if (!vehicle || !this.player) return;
+    const color = Phaser.Display.Color.HexStringToColor(vehicle.color).color;
+    const wheels = [this.add.circle(-22, 14, 9, 0x0b1220), this.add.circle(22, 14, 9, 0x0b1220)];
+    const body = this.add.rectangle(0, 8, 46, 8, color).setStrokeStyle(2, 0x0b1220, 0.5);
+    this.vehicleVisual = this.add.container(this.player.x, this.player.y, [...wheels, body]).setDepth(this.player.depth - 1);
+  }
+
+  public moveTo(x: number, y: number) {
+    if (!this.player) return;
+    this.target = null;
+    this.pendingInteraction = null;
+    this.player.setPosition(x, y);
+    this.cameras.main.centerOn(x, y);
+  }
+
   public syncState(state: PlayerState) {
     this.state = state;
     if (!this.player) return;
+    if (state.vehicle !== this.vehicleId) this.setVehicleVisual(state.vehicle);
     if (this.signature() !== this.playerSignature) {
       this.rebuildPlayerVisual();
       this.playerSignature = this.signature();
@@ -501,6 +526,7 @@ export default class DoualaScene extends Phaser.Scene {
       else marker.container.setScale(1);
     });
     this.waypoint?.setScale(1 + Math.sin(time / 250) * 0.08);
+    if (this.vehicleVisual && this.player) this.vehicleVisual.setPosition(this.player.x, this.player.y);
 
     if (this.uiBlocked) {
       this.moving = false;
@@ -539,7 +565,7 @@ export default class DoualaScene extends Phaser.Scene {
       const length = Math.hypot(dx, dy) || 1;
       dx /= length;
       dy /= length;
-      const speed = 245;
+      const speed = 245 * (this.vehicleId && VEHICLE_BY_ID[this.vehicleId] ? VEHICLE_BY_ID[this.vehicleId].speedMultiplier : 1);
       const nextX = this.player.x + dx * speed * (delta / 1000);
       const nextY = this.player.y + dy * speed * (delta / 1000);
       if (this.canMove(nextX, this.player.y)) this.player.x = nextX;

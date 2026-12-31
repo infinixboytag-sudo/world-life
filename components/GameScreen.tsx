@@ -12,15 +12,19 @@ import CareerModal from "./CareerModal";
 import SocialModal from "./SocialModal";
 import { CATALOG, CHARACTER_BY_ID, ITEM_BY_ID, JOB_BY_ID, LOCATIONS } from "@/game/data";
 import { getJobSalary } from "@/game/career";
+import { BUS, LOCATIONS as PLACES, VEHICLES } from "@/game/data";
 import {
   acceptMission, completeMission, equipItem, formatCredits, formatTime,
   levelFromXp, pickupPackage, purchaseItem, restAtHome,
+  buyVehicle,
+  equipVehicle,
+  takeBus,
 } from "@/game/logic";
 import { clearGame, saveGame } from "@/game/save";
 import { getSyncId } from "@/game/cloud";
 import type { ActionResult, NearbyInfo, PlayerState, SocialPersonId } from "@/game/types";
 
-type ModalType = "inventory" | "shop" | "map" | "pause" | "mission" | "rest" | "airport" | "career" | "social" | "dialogue" | null;
+type ModalType = "inventory" | "shop" | "map" | "pause" | "mission" | "rest" | "airport" | "career" | "social" | "transport" | "dialogue" | null;
 type MissionContext = "aicha" | "marche";
 
 interface GameScreenProps {
@@ -153,6 +157,9 @@ export default function GameScreen({ initialState, onExit, onReset }: GameScreen
       case "aeroport":
         openModal("airport");
         break;
+      case "bus":
+        openModal("transport");
+        break;
       default:
         break;
     }
@@ -237,6 +244,18 @@ export default function GameScreen({ initialState, onExit, onReset }: GameScreen
   const handlePickup = () => applyResult(pickupPackage(playerRef.current), true);
   const handleCompleteMission = () => applyResult(completeMission(playerRef.current), true);
   const handleRest = () => applyResult(restAtHome(playerRef.current), true);
+
+  const handleBus = (destinationId: string) => {
+    const result = takeBus(playerRef.current, destinationId);
+    if (result.ok) gameRef.current?.moveTo(result.state.position.x, result.state.position.y);
+    applyResult(result, true);
+  };
+
+  const handleVehicle = (vehicleId: string) => {
+    const current = playerRef.current;
+    const result = current.vehicles.includes(vehicleId) ? equipVehicle(current, vehicleId) : buyVehicle(current, vehicleId);
+    applyResult(result);
+  };
 
   const saveNow = () => {
     refreshPosition();
@@ -335,6 +354,42 @@ export default function GameScreen({ initialState, onExit, onReset }: GameScreen
             eyebrow={getModalEyebrow(modal, dialogue, missionContext, socialRestaurant, player.inventory.length)}
             onClose={() => setModal(null)}
           >
+            {modal === "transport" && (
+              <>
+                <div className="modal-balance"><Wallet size={17} /><span>Ton portefeuille</span><strong>{formatCredits(player.credits)}</strong></div>
+                <h3 className="transport-heading">Bus</h3>
+                <p className="modal-intro">Une course coûte {formatCredits(BUS.fare)} et dure {BUS.minutes} minutes. Le bus t’amène près de la destination choisie.</p>
+                <div className="transport-list">
+                  {BUS.destinations.map((id) => {
+                    const place = PLACES.find((location) => location.id === id);
+                    return (
+                      <button key={id} className="transport-row" onClick={() => handleBus(id)} disabled={player.credits < BUS.fare}>
+                        <span>{place?.name ?? id}</span>
+                        <small>{formatCredits(BUS.fare)} · {BUS.minutes} min</small>
+                      </button>
+                    );
+                  })}
+                </div>
+                <h3 className="transport-heading">Véhicules</h3>
+                <p className="modal-intro">Un véhicule acheté rejoint ton garage et roule plus vite. Clique sur un véhicule possédé pour le garer ou le reprendre.</p>
+                <div className="transport-list">
+                  {VEHICLES.map((vehicle) => {
+                    const owned = player.vehicles.includes(vehicle.id);
+                    const active = player.vehicle === vehicle.id;
+                    return (
+                      <button key={vehicle.id} className={`transport-row ${active ? "owned" : ""}`} onClick={() => handleVehicle(vehicle.id)}>
+                        <span>{vehicle.name} · {vehicle.description}</span>
+                        <small>{active ? "Équipé" : owned ? "Reprendre" : `Acheter · ${formatCredits(vehicle.price)}`}</small>
+                      </button>
+                    );
+                  })}
+                </div>
+                {player.vehicle && (
+                  <button className="shop-social-button" onClick={() => applyResult(equipVehicle(playerRef.current, null))}>Marcher à pied</button>
+                )}
+              </>
+            )}
+
             {modal === "shop" && (
               <>
                 <div className="modal-balance"><Wallet size={17} /><span>Ton portefeuille</span><strong>{formatCredits(player.credits)}</strong></div>
@@ -512,6 +567,7 @@ export default function GameScreen({ initialState, onExit, onReset }: GameScreen
 
 function getModalTitle(modal: ModalType, dialogue: Dialogue | null, socialRestaurant: boolean) {
   if (modal === "shop") return "Maison & Mode";
+  if (modal === "transport") return "Arrêt de bus";
   if (modal === "inventory") return "Inventaire";
   if (modal === "map") return "Carte de Douala";
   if (modal === "pause") return "Pause";
@@ -525,6 +581,7 @@ function getModalTitle(modal: ModalType, dialogue: Dialogue | null, socialRestau
 
 function getModalEyebrow(modal: ModalType, dialogue: Dialogue | null, missionContext: MissionContext, socialRestaurant: boolean, inventoryCount: number) {
   if (modal === "shop") return "BOUTIQUE · BONANJO";
+  if (modal === "transport") return "BUS · VÉHICULES · TRAJETS";
   if (modal === "inventory") return `${inventoryCount} ARTICLE(S)`;
   if (modal === "map") return "QUARTIERS & REPÈRES";
   if (modal === "pause") return "TON AVENTURE";

@@ -1,4 +1,4 @@
-import type { CatalogItem, CharacterDefinition, CharacterId, JobDefinition, SocialPersonId, TrainingDefinition } from "./types";
+import type { CatalogItem, CharacterDefinition, CharacterId, JobDefinition, SocialPersonId, TrainingDefinition, VehicleDefinition } from "./types";
 
 export const CHARACTERS: CharacterDefinition[] = [
   {
@@ -138,6 +138,19 @@ export const JOB_BY_ID = Object.fromEntries(JOBS.map((job) => [job.id, job])) as
 export const TRAINING_BY_ID = Object.fromEntries(TRAININGS.map((training) => [training.id, training])) as Record<string, TrainingDefinition>;
 export const SOCIAL_PERSON_BY_ID = Object.fromEntries(SOCIAL_PEOPLE.map((person) => [person.id, person])) as Record<SocialPersonId, { id: SocialPersonId; name: string; role: string; color: string }>;
 
+export const VEHICLES: VehicleDefinition[] = [
+  { id: "velo", name: "Vélo", description: "Rapide en ville, sans carburant.", price: 15000, speedMultiplier: 1.6, color: "#80ed99" },
+  { id: "moto", name: "Moto", description: "Très rapide. Plus chère, plus de liberté.", price: 60000, speedMultiplier: 2.3, color: "#e76f51" },
+];
+export const VEHICLE_BY_ID = Object.fromEntries(VEHICLES.map((vehicle) => [vehicle.id, vehicle])) as Record<string, VehicleDefinition>;
+
+// Bus line: the stop is in the centre; a ride drops the player next to a destination.
+export const BUS = {
+  fare: 150,
+  minutes: 15,
+  destinations: ["emploi", "boutique", "maison", "restaurant", "marche"] as const,
+};
+
 export const WORLD = { width: 2000, height: 1400 };
 export const START_POSITION = { x: 1100, y: 580 };
 export const MISSION_REWARD = 3000;
@@ -152,4 +165,5 @@ export const LOCATIONS = [
   { id: "maison", name: "Résidence Wouri", district: "Akwa", x: 450, y: 1120 },
   { id: "marche", name: "Marché Central", district: "Akwa", x: 1500, y: 1100 },
   { id: "aeroport", name: "Aéroport international", district: "Douala", x: 1790, y: 1100 },
+  { id: "bus", name: "Arrêt de bus", district: "Centre", x: 1000, y: 820 },
 ] as const;

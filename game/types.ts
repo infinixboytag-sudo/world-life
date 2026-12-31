@@ -52,6 +52,8 @@ export interface PlayerState {
   minutes: number;
   inventory: string[];
   equipped: string[];
+  vehicles: string[];
+  vehicle: string | null;
   mission: {
     status: MissionStatus;
     completedCount: number;
@@ -100,4 +102,13 @@ export interface ActionResult {
   state: PlayerState;
   message: string;
   ok: boolean;
+}
+
+export interface VehicleDefinition {
+  id: string;
+  name: string;
+  description: string;
+  price: number;
+  speedMultiplier: number;
+  color: string;
 }

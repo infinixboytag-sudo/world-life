@@ -1,0 +1,72 @@
+# WORLD LIFE — Feuille de route 0.3
+
+Document de travail. Il part de l'état réel du prototype 0.2 et reprend le cahier des charges proposé, en le découpant en lots livrables.
+
+## 1. État actuel (0.2, en ligne)
+
+Déjà fonctionnel et testé :
+- Accueil, sélection de personnage (Amara, Malik, Noah), trois aptitudes de départ.
+- Douala en 2.5D : déplacements clavier, clic et joystick tactile, collisions, PNJ, voiture et Coastline.
+- Carrière : offres, entretiens, salaires, promotions par rang, formations (Communication, Numérique, Management).
+- Vie sociale : Kevin, Léa, Aïcha ; discussions, sorties, soirées.
+- Mission de livraison en trois étapes, boutique Maison & Mode, inventaire, repos à la résidence.
+- Sauvegarde locale, sauvegarde cloud Neon et restauration par code de synchronisation.
+
+Non encore implémenté : autres villes, transports (hors voiture), véhicules possédés, téléphone virtuel, comptes bancaires, loyers et factures, événements dynamiques, logement, entreprise.
+
+## 2. Principes à respecter
+
+- **Une seule ville complète avant d'en ajouter d'autres.** Douala d'abord, puis le modèle est réutilisé pour Yaoundé, Kribi, Limbe, puis les villes internationales.
+- **Aucune fonction factice.** Chaque action modifie réellement l'état du joueur, et l'effet est visible (portefeuille, horaires, garage, carte).
+- **Préserver la sauvegarde.** Chaque nouveau champ a une valeur par défaut, pour que les sauvegardes existantes se chargent sans erreur.
+- **Contenu configurable.** Villes, missions, emplois et véhicules vivent dans `game/` sous forme de données, pas dans la logique de scène.
+- **Mécanique de vol abstraite.** Le « vol de véhicule » est une action de gameplay avec conséquences (alarme, témoins, amende, confiscation, réputation). Aucun détail reproductible n'est implémenté.
+- **Vérifier avant de déclarer terminé.** Typecheck, build, parcours Playwright PC et mobile.
+
+## 3. Lots proposés
+
+### Lot 1 — Douala vivante (priorité)
+
+**Tranche 1 livrée :** arrêt de bus central (trajet payant vers Agence Emploi, Maison & Mode, Résidence, Maquis, Marché), achat et équipement du vélo et de la moto, vitesse selon le véhicule, véhicule visible sous le personnage. Testée au navigateur.
+**Reste du lot :** quartiers Bonamoussadi et Deido, nouveaux bâtiments, bus avec vrais arrêts sur le trajet, entretien des véhicules.
+**Hypothèse retenue :** achat plutôt que location (point 2 ci-dessous).
+- Quartiers : Akwa, Bonanjo, Bonamoussadi, Deido, avec leurs bâtiments interactifs.
+- Transports publics : bus et minibus, avec arrêts, ticket et trajet payant.
+- Véhicules personnels : vélo et moto, achat et entretien simples.
+- Carte et repères mis à jour.
+
+### Lot 2 — Missions et scénario
+- Modèle de mission commun : identifiant, objectif, lieu, conditions, récompense, difficulté, statut (disponible, active, réussie, échouée).
+- Missions quotidiennes (livraisons, courses), professionnelles, sociales.
+- Premier chapitre du scénario « De zéro à une vie de rêve ».
+
+### Lot 3 — Carrière élargie
+- Horaires et retards, performance, démission, licenciement.
+- Nouveaux métiers : téléconseiller, vendeur, chauffeur, réceptionniste, comptable, technicien.
+- Note d'équilibrage : le document indique 100 000 crédits par mois pour un téléconseiller, alors que le salaire actuel d'un livreur est de l'ordre de 2 400 crédits par journée. Les montants doivent être recalculés avant implémentation.
+
+### Lot 4 — Économie et vie quotidienne
+- Comptes : liquide, banque, épargne, crédit.
+- Loyer, factures, dépenses alimentaires, besoins (faim, hygiène, santé).
+- Solution de secours pour qu'un joueur ne reste jamais bloqué.
+
+### Lot 5 — Téléphone virtuel
+- Applications : emploi, banque, missions, carte, messages, contacts, boutique, garage, agenda, succès.
+- Ouvert depuis le HUD, réutilisant les données des lots précédents.
+
+### Lot 6 — Autres villes et voyages
+- Yaoundé, Kribi, Limbe, puis Paris, Dubaï, Tokyo.
+- Déblocage progressif par argent, documents et réputation.
+
+### Lot 7 — Polissage
+- Animations, sons, PNJ plus réactifs, optimisation mobile.
+
+## 4. Points à trancher avec vous
+
+1. Par quel lot commencer ? Recommandation : Lot 1, puis Lot 2.
+2. Véhicules : faut-il démarrer par l'achat de vélo et moto, ou par le système de location ?
+3. Les noms de lieux réels (Akwa, Bonanjo, etc.) sont utilisés comme décor fictif. Confirmez-vous ce choix ?
+
+## 5. Note technique
+
+Le document mentionne Supabase. Le projet utilise désormais **Neon** (via Vercel) pour la sauvegarde cloud. Je conserve Neon, sauf décision contraire de votre part.
