@@ -12,6 +12,10 @@ import {
   resolveCollision, type Building,
 } from './layout';
 import { VEHICLES } from './vehicles';
+import { NPCS, nearestNpcId, npcName } from './npcs';
+import CityPanels from './CityPanels';
+import { commitState, readSession, talkTo, outingWith, acceptBoardMission } from './session';
+import type { ActionResult, PlayerState, SocialPersonId } from '@/game/types';
 import { stepCar, collideCar, snapYaw, isQuarterTurn, CAR_HALF_WIDTH, CAR_START_YAW, type CarState } from './drive';
 
 const GLB = '/assets/characters/amara/amara_provisoire.glb';
@@ -53,7 +57,7 @@ type Shared = {
   seq: number;
   car: { on: boolean; s: CarState; model: number; id: string; bumps: number; hit: boolean };
   carGroup: MutableRefObject<THREE.Group | null>;
-  ui: { rerender: () => void; setHint: (t: string) => void; hint: MutableRefObject<string> };
+  ui: { rerender: () => void; setHint: (t: string) => void; hint: MutableRefObject<string>; openNpc: (id: SocialPersonId) => void };
 };
 
 // Obstacles pour les collisions : quartiers chargés (sans les véhicules montés) + véhicules laissés sur place.
@@ -228,12 +232,19 @@ function Player({ shared }: { shared: Shared }) {
       else {
         const c = nearestCar();
         if (c) enterCar(c);
+        else {
+          const n = nearestNpcId(shared.playerPos.current.x, shared.playerPos.current.z);
+          if (n) shared.ui.openNpc(n);
+        }
       }
     }
     if (shared.car.on) driveFrame(rs, dt, k);
     else walkFrame(rs, dt, k);
     // indication contextuelle (changée seulement si le texte change)
-    const hint = shared.car.on ? 'E : descendre de la voiture' : (nearestCar() ? 'E : monter dans la voiture' : '');
+    const npcHere = shared.car.on ? null : nearestNpcId(shared.playerPos.current.x, shared.playerPos.current.z);
+    const hint = shared.car.on ? 'E : descendre de la voiture'
+      : nearestCar() ? 'E : monter dans la voiture'
+      : npcHere ? `E : parler à ${npcName(npcHere)}` : '';
     if (hint !== shared.ui.hint.current) { shared.ui.hint.current = hint; shared.ui.setHint(hint); }
     if (debugRef.current) {
       debugRef.current.dataset.hint = hint;
@@ -258,6 +269,21 @@ function CarMesh({ model, x, z, yaw, groupRef }: {
   return (
     <group ref={groupRef} position={[x, 0, z]} rotation={[0, yaw, 0]}>
       <primitive object={obj} scale={v.s} position={v.offset} />
+    </group>
+  );
+}
+
+function Npc({ x, z, color }: { x: number; z: number; color: string }) {
+  return (
+    <group position={[x, 0, z]}>
+      <mesh position={[0, 0.6, 0]} castShadow>
+        <capsuleGeometry args={[0.3, 0.9, 4, 8]} />
+        <meshStandardMaterial color={color} roughness={0.8} />
+      </mesh>
+      <mesh position={[0, 1.5, 0]} castShadow>
+        <sphereGeometry args={[0.22, 12, 10]} />
+        <meshStandardMaterial color="#c68642" roughness={0.7} />
+      </mesh>
     </group>
   );
 }
@@ -344,6 +370,10 @@ export default function CityGame() {
   const speedRef = useRef<HTMLSpanElement>(null);
   const [, setTick] = useState(0);
   const [hint, setHint] = useState('');
+  const [session, setSession] = useState<PlayerState | null | undefined>(undefined); // undefined : pas encore lu
+  const [board, setBoard] = useState(false);
+  const [npc, setNpc] = useState<SocialPersonId | null>(null);
+  const [message, setMessage] = useState('');
   const shared = useRef<Shared>({
     active: { current: [] },
     playerPos: { current: new THREE.Vector3() },
@@ -354,7 +384,7 @@ export default function CityGame() {
     seq: 0,
     car: { on: false, s: { x: 0, z: 0, yaw: 0, v: 0 }, model: 0, id: '', bumps: 0, hit: false },
     carGroup: { current: null },
-    ui: { rerender: () => setTick((t) => t + 1), setHint, hint: { current: '' } },
+    ui: { rerender: () => setTick((t) => t + 1), setHint, hint: { current: '' }, openNpc: (id) => setNpc(id) },
   });
   // Test uniquement (?test=1) : véhicules garés et boîtes de bâtiments, pour vérifier les collisions.
   useEffect(() => {
@@ -375,6 +405,26 @@ export default function CityGame() {
     }
   };
   const sh = shared.current;
+  // Sauvegarde de /city : lecture au montage, puis chaque action passe par commitState.
+  useEffect(() => { setSession(readSession()); }, []);
+  // J : tableau des missions.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key.toLowerCase() === 'j' && !e.repeat) setBoard((b) => !b);
+      if (e.key === 'Escape') { setBoard(false); setNpc(null); }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
+  const apply = (result: ActionResult) => {
+    if (!result.ok) { setMessage(result.message); return; }
+    const c = commitState(result.state);
+    setSession(c.state);
+    setMessage([result.message, c.message].filter(Boolean).join(' · '));
+  };
+  const talk = (p: SocialPersonId) => { if (session) apply(talkTo(session, p)); };
+  const outing = (p: SocialPersonId) => { if (session) apply(outingWith(session, p)); };
+  const start = (id: string) => { if (session) apply(acceptBoardMission(session, id)); };
   return (
     <main style={{ position: 'fixed', inset: 0, background: '#0d1117' }}>
       <Canvas shadows dpr={[1, 1.75]} camera={{ position: [0, 3, 8], fov: 50, near: 0.3, far: 900 }} gl={{ antialias: true }}>
@@ -392,6 +442,7 @@ export default function CityGame() {
           <CarMesh model={sh.car.model} x={sh.car.s.x} z={sh.car.s.z} yaw={sh.car.s.yaw} groupRef={sh.carGroup} />
         )}
         {sh.dropped.map((d) => <CarMesh key={d.id} model={d.model} x={d.x} z={d.z} yaw={d.yaw} />)}
+        {NPCS.map((n) => <Npc key={n.id} x={n.x} z={n.z} color={n.color} />)}
         <Streamer shared={sh} all={all} onChange={onChange} />
         <Player shared={sh} />
       </Canvas>
@@ -400,8 +451,13 @@ export default function CityGame() {
         Quartier : <span data-testid="district">{current ?? 'rue / hors quartier'}</span><br />
         {hint && <><span data-testid="hint">{hint}</span><br /></>}
         <span ref={speedRef} data-testid="speed" /><br />
-        ZQSD / WASD pour marcher, Maj pour courir, Espace pour sauter, E pour monter ou descendre d'une voiture. Décor de test ; personnage provisoire.
+        ZQSD / WASD pour marcher, Maj pour courir, Espace pour sauter, E pour parler ou monter en voiture, J pour les missions. Décor de test ; personnage provisoire.
       </div>
+      <CityPanels
+        session={session} board={board} npc={npc} message={message}
+        onCloseBoard={() => setBoard(false)} onStart={start}
+        onCloseNpc={() => setNpc(null)} onTalk={talk} onOuting={outing}
+      />
       <div ref={debugRef} id="player-debug" data-px="0" data-pz="0" data-clip="" data-jump="false" data-districts="" data-current="" data-mode="walk" data-hint="" data-dropped="0" style={{ display: 'none' }} />
     </main>
   );

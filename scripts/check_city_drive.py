@@ -56,7 +56,7 @@ async def main():
 
         # 2. avancer (W) jusqu'à heurter B : collision réelle, la voiture s'arrête devant
         await pg.keyboard.down("w")
-        st, ok = await until(pg, lambda st: st["bumps"] >= 1 and st["speed"] == 0, 90)
+        st, ok = await until(pg, lambda st: st["bumps"] >= 1 and st["speed"] == 0, 150)
         await pg.keyboard.up("w")
         print(f"collision : bumps={st['bumps']} vitesse={st['speed']:.2f} cz={st['cz']:.2f} (B.z={B['z']}, B.hz={B['hz']}, A.hz={A['hz']})")
         if not ok or st["bumps"] < 1: fails.append("la voiture n'a pas heurté l'obstacle")

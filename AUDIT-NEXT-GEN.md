@@ -96,3 +96,10 @@ Dossier : `1NmF6qYai2_aZgkzgANAtbrIVGQOqOAOk`. Il contient 12 sous-dossiers (00 
 - **Étape 7** : monter / descendre avec E (à moins de 3,5 m). Conduite : accélération, freinage, marche arrière, direction (`components/city/drive.ts`, modèle de direction simple). Collisions de la voiture (trois cercles sur son axe) avec bâtiments et véhicules garés. La voiture laissée sur place reste un obstacle. Test : `scripts/check_city_drive.py` (collision mesurée : arrêt à 0,2 m de l'obstacle).
 - Limites : pas de physique de pneus, pas de trafic, pas de dégâts ; les modèles n'ont pas de textures ; les véhicules abandonnés sont alignés au quart de tour près (boîte de collision exacte dans ce cas).
 - `scripts/check_city.py` : attend maintenant un rendu réel (écart-type ≥ 5, 60 s au plus) au lieu d'un délai fixe de 8 s.
+
+## 12. Étape 8 (missions) : sous-étape A réalisée
+
+- Périmètre choisi : toutes les missions en 3D (réponse utilisateur), découpées en sous-étapes testées.
+- **Sous-étape A (faite)** : sauvegarde partagée avec le jeu Phaser (même clé localStorage, synchronisation Neon), tableau des missions (touche J) sur les données `game/data.ts` et la logique `game/missions.ts` (non modifiée), PNJ Kevin, Aïcha et Léa (touche E) avec discussion et sortie au maquis (compteurs `social:<id>:talk|outing`). Acceptation réelle (`startMission`), récompense versée une seule fois. Fichiers : `components/city/session.ts`, `npcs.ts`, `CityPanels.tsx`, `CityGame.tsx`. Test : `scripts/check_city_missions.py` (so2 : acceptée, 2 discussions, réussie, récompense +600 une fois, progression conservée après rechargement).
+- **Point à trancher avant la livraison de s1** : la livraison (`completeMission`) verse 3 000 cr, 60 XP et +5 réputation ; la mission s1 verse aussi 60 XP et +5 réputation. XP et réputation sont donc comptés deux fois dans le jeu Phaser. Le critère « récompense de s1 non payée deux fois » n'est pas respecté. Décision en attente.
+- **Sous-étapes restantes** : s1 (pickup/livraison, après décision ci-dessus), so1 (sortie Léa, déjà gérée par E), missions de bus, pharmacie, marché, emploi, carrière et véhicules, missions quotidiennes avec expiration.
