@@ -57,7 +57,9 @@ async def main():
         await pg.evaluate("() => window.__worldLifeTeleport(0, 6)")
         if not await poll(pg, "() => document.querySelector('[data-testid=hint]')?.textContent.includes('Kevin')", 60):
             fails.append("indication « parler à Kevin » absente")
-        await pg.keyboard.press("e")
+        # bouton tactile « parler à Kevin » (même action que E)
+        if not await poll(pg, "() => !!document.querySelector('[data-testid=context]')", 30): fails.append("bouton d'action absent près de Kevin")
+        await pg.locator("[data-testid=context]").evaluate("b => b.click()")
         if not await poll(pg, "() => !!document.querySelector('[data-testid=npc]')", 30): fails.append("panneau PNJ absent")
         if not await click_talk(pg): fails.append("bouton « Discuter » introuvable")
         await pg.wait_for_timeout(500)

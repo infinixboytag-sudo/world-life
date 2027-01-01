@@ -27,8 +27,19 @@ export default function CityPanels(props: {
   onCloseNpc: () => void;
   onTalk: (person: SocialPersonId) => void;
   onOuting: (person: SocialPersonId) => void;
+  hint: string;
 }) {
-  const { session, board, npc, message } = props;
+  const { session, board, npc, message, hint } = props;
+  // Les boutons envoient les mêmes événements clavier que le clavier physique (un seul chemin de commande).
+  const key = (k: string, down: boolean) => window.dispatchEvent(new KeyboardEvent(down ? 'keydown' : 'keyup', { key: k }));
+  const hold = (k: string): React.HTMLAttributes<HTMLButtonElement> => ({
+    onPointerDown: () => key(k, true),
+    onPointerUp: () => key(k, false),
+    onPointerLeave: () => key(k, false),
+    onPointerCancel: () => key(k, false),
+    onContextMenu: (e) => e.preventDefault(),
+  });
+  const pad: React.CSSProperties = { ...button, width: 52, height: 52, padding: 0, fontSize: 20, touchAction: 'none', userSelect: 'none', background: 'rgba(244,211,94,.9)' };
   const featured = session ? featuredMission(session) : null;
   const active = session ? Object.values(session.missions).filter((m) => m.status === 'active').length : 0;
   return (
@@ -44,8 +55,28 @@ export default function CityPanels(props: {
           {message}
         </div>
       )}
+      <button data-testid="open-board" style={{ ...button, position: 'absolute', left: '50%', bottom: 12, transform: 'translateX(-50%)' }} onClick={() => window.dispatchEvent(new KeyboardEvent('keydown', { key: 'j' }))}>
+        Missions (J)
+      </button>
+      <div style={{ position: 'absolute', left: 12, bottom: 12, display: 'grid', gridTemplateColumns: 'repeat(3, 52px)', gridTemplateRows: 'repeat(3, 52px)', gap: 6 }}>
+        <span />
+        <button aria-label="Avancer" data-testid="pad-up" style={pad} {...hold('w')}>▲</button>
+        <span />
+        <button aria-label="Gauche" style={pad} {...hold('a')}>◀</button>
+        <button aria-label="Reculer" style={pad} {...hold('s')}>▼</button>
+        <button aria-label="Droite" style={pad} {...hold('d')}>▶</button>
+      </div>
+      <div style={{ position: 'absolute', right: 12, bottom: 12, display: 'flex', flexDirection: 'column', gap: 8, alignItems: 'flex-end' }}>
+        <button style={{ ...button, background: 'rgba(244,211,94,.9)' }} {...hold(' ')}>Sauter</button>
+        <button style={{ ...button, background: 'rgba(244,211,94,.9)' }} {...hold('Shift')}>Courir</button>
+        {hint && (
+          <button data-testid="context" style={{ ...button, background: '#80ed99' }} onClick={() => key('e', true)}>
+            {hint.replace(/^E : /, '')}
+          </button>
+        )}
+      </div>
       {session === null && (
-        <div data-testid="no-save" style={{ ...box, position: 'absolute', left: 12, bottom: 12, maxWidth: 360 }}>
+        <div data-testid="no-save" style={{ ...box, position: 'absolute', left: '50%', top: 110, transform: 'translateX(-50%)', maxWidth: 360 }}>
           Aucune partie sur cet appareil. Crée ton personnage sur la <a href="/" style={{ color: '#f4d35e' }}>page d’accueil</a> pour jouer les missions ici.
         </div>
       )}

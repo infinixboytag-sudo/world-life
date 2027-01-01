@@ -103,3 +103,11 @@ Dossier : `1NmF6qYai2_aZgkzgANAtbrIVGQOqOAOk`. Il contient 12 sous-dossiers (00 
 - **Sous-étape A (faite)** : sauvegarde partagée avec le jeu Phaser (même clé localStorage, synchronisation Neon), tableau des missions (touche J) sur les données `game/data.ts` et la logique `game/missions.ts` (non modifiée), PNJ Kevin, Aïcha et Léa (touche E) avec discussion et sortie au maquis (compteurs `social:<id>:talk|outing`). Acceptation réelle (`startMission`), récompense versée une seule fois. Fichiers : `components/city/session.ts`, `npcs.ts`, `CityPanels.tsx`, `CityGame.tsx`. Test : `scripts/check_city_missions.py` (so2 : acceptée, 2 discussions, réussie, récompense +600 une fois, progression conservée après rechargement).
 - **Point à trancher avant la livraison de s1** : la livraison (`completeMission`) verse 3 000 cr, 60 XP et +5 réputation ; la mission s1 verse aussi 60 XP et +5 réputation. XP et réputation sont donc comptés deux fois dans le jeu Phaser. Le critère « récompense de s1 non payée deux fois » n'est pas respecté. Décision en attente.
 - **Sous-étapes restantes** : s1 (pickup/livraison, après décision ci-dessus), so1 (sortie Léa, déjà gérée par E), missions de bus, pharmacie, marché, emploi, carrière et véhicules, missions quotidiennes avec expiration.
+
+## 13. Corrections après retour utilisateur (production)
+
+- Constat : pas de menu visible, course avec les bras en arrière.
+- Menu : sur téléphone, la touche E n'existe pas, et les PNJ étaient à 30 m du départ. Ajout de boutons à l'écran (Missions, pavé directionnel, Courir, Sauter, action contextuelle « parler à … » / « monter »), PNJ rapprochés (Aïcha à −16 m, Léa à +16 m, Kevin à 8 m). Les boutons envoient les mêmes événements clavier que le clavier.
+- Course : le clip Run du GLB provisoire a les bras mal posés. Remplacé par le clip Walk joué plus vite, en attendant le vrai modèle.
+- Tests : `check_city_missions.py` (via le bouton tactile), `check_city.py` OK sur PC et téléphone.
+- Limite connue : pas de touche physique sur téléphone pour l'orientation de la caméra ; la caméra reste derrière le personnage.

@@ -172,11 +172,12 @@ function Player({ shared }: { shared: Shared }) {
       group.current.rotation.y = THREE.MathUtils.lerp(group.current.rotation.y, s.yaw, Math.min(1, 10 * dt));
     }
     // animation
+    // Course : clip Walk accéléré. Le clip Run du GLB provisoire a les bras mal posés ; à remplacer par le vrai modèle.
     const speed = s.vel.length();
-    if (!s.grounded) play('Walk');
-    else if (speed > 6.5) play('Run');
-    else if (speed > 0.3) play('Walk');
-    else play('Idle');
+    if (!s.grounded || speed > 0.3) {
+      play('Walk');
+      if (actions['Walk']) actions['Walk'].timeScale = speed > 6.5 ? 1.7 : Math.max(0.6, Math.min(1.2, speed / WALK));
+    } else play('Idle');
     // caméra troisième personne
     const target3 = new THREE.Vector3(s.pos.x, s.pos.y + 1.6, s.pos.z + 6.5);
     cam.current.lerp(target3, Math.min(1, 6 * dt));
@@ -451,12 +452,13 @@ export default function CityGame() {
         Quartier : <span data-testid="district">{current ?? 'rue / hors quartier'}</span><br />
         {hint && <><span data-testid="hint">{hint}</span><br /></>}
         <span ref={speedRef} data-testid="speed" /><br />
-        ZQSD / WASD pour marcher, Maj pour courir, Espace pour sauter, E pour parler ou monter en voiture, J pour les missions. Décor de test ; personnage provisoire.
+        Clavier : ZQSD / WASD, Maj, Espace, E (parler, monter), J (missions). Téléphone : boutons à l’écran. Décor de test ; personnage provisoire.
       </div>
       <CityPanels
         session={session} board={board} npc={npc} message={message}
         onCloseBoard={() => setBoard(false)} onStart={start}
         onCloseNpc={() => setNpc(null)} onTalk={talk} onOuting={outing}
+        hint={hint}
       />
       <div ref={debugRef} id="player-debug" data-px="0" data-pz="0" data-clip="" data-jump="false" data-districts="" data-current="" data-mode="walk" data-hint="" data-dropped="0" style={{ display: 'none' }} />
     </main>
