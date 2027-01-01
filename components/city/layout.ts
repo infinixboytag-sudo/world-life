@@ -13,7 +13,7 @@ export const UNLOAD_RADIUS = 175;
 
 export type District = { id: string; name: string; i0: number; i1: number; j0: number; j1: number };
 // model : index dans VEHICLES (véhicule garé) ; hx/hz : demi-dimensions de la boîte de collision.
-export type Building = { district: string; x: number; z: number; h: number; hue: number; light: number; model?: number; hx?: number; hz?: number };
+export type Building = { district: string; x: number; z: number; h: number; hue: number; light: number; model?: number; hx?: number; hz?: number; id?: string };
 
 // Plages de cellules (indices i, j) ; une cellule = CELL mètres, centrée sur (i·CELL + CELL/2).
 export const DISTRICTS: District[] = [
@@ -50,7 +50,7 @@ export function districtVehicles(d: District): Building[] {
     const v = VEHICLES[model];
     out.push({
       district: d.id, x: d.i0 * CELL + 1.5, z: j * CELL + CELL / 2, h: v.h, hue: 0, light: 0,
-      model, hx: v.hx, hz: v.hz,
+      model, hx: v.hx, hz: v.hz, id: `${d.id}-${j}`,
     });
   }
   return out;

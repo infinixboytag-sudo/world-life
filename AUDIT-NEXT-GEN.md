@@ -89,3 +89,10 @@ Dossier : `1NmF6qYai2_aZgkzgANAtbrIVGQOqOAOk`. Il contient 12 sous-dossiers (00 
 - **Licences** : Low Poly City Kit (CC0, 207 GLB annoncés, 10 véhicules) ; Quaternius Cars, Public Transport, Buildings, Modular Streets (CC0, FBX/OBJ/BLEND, à convertir en GLB) ; Downtown City MegaKit (CC0, seule une partie gratuite) ; Kuro Street Props (usage commercial autorisé, pas de redistribution brute) ; Poly Haven (CC0) ; Kenney (CC0).
 - **Règle du projet** : les modèles 3D sont fournis par l'utilisateur. Je ne télécharge pas les packs de ma propre initiative.
 - **Conséquence** : l'étape 6 (véhicules) reste bloquée sur les vrais modèles. Une version de test procédurale est possible, clairement étiquetée.
+
+## 11. Étape 6 et 7 réalisées : véhicules CC0 et conduite
+
+- **Étape 6** : dix GLB CC0 (dépôt « veiculos », `public/assets/city/vehicles/`, voir `LICENCE.md`), garés sur les rues ouest des six quartiers (25 véhicules), échelle réelle par longueur (`components/city/vehicles.ts`), collisions par boîte. Test : `scripts/check_city_vehicles.py`.
+- **Étape 7** : monter / descendre avec E (à moins de 3,5 m). Conduite : accélération, freinage, marche arrière, direction (`components/city/drive.ts`, modèle de direction simple). Collisions de la voiture (trois cercles sur son axe) avec bâtiments et véhicules garés. La voiture laissée sur place reste un obstacle. Test : `scripts/check_city_drive.py` (collision mesurée : arrêt à 0,2 m de l'obstacle).
+- Limites : pas de physique de pneus, pas de trafic, pas de dégâts ; les modèles n'ont pas de textures ; les véhicules abandonnés sont alignés au quart de tour près (boîte de collision exacte dans ce cas).
+- `scripts/check_city.py` : attend maintenant un rendu réel (écart-type ≥ 5, 60 s au plus) au lieu d'un délai fixe de 8 s.

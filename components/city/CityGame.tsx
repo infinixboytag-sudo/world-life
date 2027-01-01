@@ -1,19 +1,23 @@
 'use client';
-// Route /city : décor procédural de test + personnage provisoire (GLB Amara) piloté au clavier.
-// Clavier : ZQSD / WASD / flèches ; Maj = course ; la caméra suit par-derrière.
+// Route /city : décor de test, personnage provisoire (GLB Amara) et véhicules CC0 garés, conduisibles.
+// À pied : ZQSD / WASD / flèches ; Maj = course ; Espace = saut.
+// E (près d'une voiture) : monter / descendre. En voiture : W/Z avance, S freine ou recule, A/Q et D tournent.
 // Le saut n'a pas de clip dans le GLB provisoire : il est géré en physique, sans animation.
 import { Canvas, useFrame } from '@react-three/fiber';
-import { OrbitControls, useAnimations, useGLTF } from '@react-three/drei';
+import { useAnimations, useGLTF } from '@react-three/drei';
 import { useEffect, useMemo, useRef, useState, type ReactElement, type MutableRefObject } from 'react';
 import * as THREE from 'three';
 import {
-  BLOCK, ROAD, DISTRICTS, LOAD_RADIUS, UNLOAD_RADIUS, districtBuildings, districtVehicles, districtCentre, districtAt,
+  BLOCK, ROAD, HALF_BLOCK, DISTRICTS, LOAD_RADIUS, UNLOAD_RADIUS, districtBuildings, districtVehicles, districtCentre, districtAt,
   resolveCollision, type Building,
 } from './layout';
 import { VEHICLES } from './vehicles';
+import { stepCar, collideCar, snapYaw, isQuarterTurn, CAR_HALF_WIDTH, CAR_START_YAW, type CarState } from './drive';
 
 const GLB = '/assets/characters/amara/amara_provisoire.glb';
 const WALK = 4.2, RUN = 8.5, ACCEL = 9, DECEL = 12, GRAVITY = 26, JUMP = 9, RADIUS = 0.45;
+const ENTER_DIST = 3.5; // distance maximale pour monter dans une voiture (m)
+const EXIT_SIDE = 2.2; // le piéton descend à gauche de la voiture (m)
 
 const KEYS: Record<string, 'f' | 'b' | 'l' | 'r'> = {
   w: 'f', z: 'f', arrowup: 'f', s: 'b', arrowdown: 'b', a: 'l', q: 'l', arrowleft: 'l', d: 'r', arrowright: 'r',
@@ -26,6 +30,7 @@ function useKeys() {
       const k = e.key.toLowerCase();
       if (k === 'shift') down.current.shift = v;
       if (k === ' ') { down.current.jump = v; e.preventDefault(); }
+      if (k === 'e' && v && !e.repeat) down.current.use = true; // action ponctuelle (monter / descendre)
       if (KEYS[k]) down.current[KEYS[k]] = v;
     };
     const kd = (e: KeyboardEvent) => set(e, true);
@@ -37,11 +42,27 @@ function useKeys() {
   return down;
 }
 
+type Dropped = { id: string; model: number; x: number; z: number; yaw: number; box: Building };
 type Shared = {
-  active: MutableRefObject<Building[]>;   // bâtiments des quartiers chargés (collisions)
+  active: MutableRefObject<Building[]>;   // bâtiments et véhicules garés des quartiers chargés
   playerPos: MutableRefObject<THREE.Vector3>;
   debugRef: MutableRefObject<HTMLDivElement | null>;
+  speedRef: MutableRefObject<HTMLSpanElement | null>;
+  taken: Set<string>;                     // véhicules garés montés (masqués dans les quartiers)
+  dropped: Dropped[];                     // véhicules laissés sur place
+  seq: number;
+  car: { on: boolean; s: CarState; model: number; id: string; bumps: number; hit: boolean };
+  carGroup: MutableRefObject<THREE.Group | null>;
+  ui: { rerender: () => void; setHint: (t: string) => void; hint: MutableRefObject<string> };
 };
+
+// Obstacles pour les collisions : quartiers chargés (sans les véhicules montés) + véhicules laissés sur place.
+function obstacles(shared: Shared): Building[] {
+  const out: Building[] = [];
+  for (const b of shared.active.current) if (!(b.id && shared.taken.has(b.id))) out.push(b);
+  for (const d of shared.dropped) out.push(d.box);
+  return out;
+}
 
 function Player({ shared }: { shared: Shared }) {
   const { debugRef } = shared;
@@ -68,10 +89,56 @@ function Player({ shared }: { shared: Shared }) {
     state.current.clip = name;
   };
 
-  useFrame((rs, dt0) => {
-    const dt = Math.min(dt0, 0.05);
+  // Véhicule le plus proche du joueur, garé ou laissé sur place, à portée d'entrée.
+  const nearestCar = () => {
+    const p = shared.playerPos.current;
+    let best: { id: string; model: number; x: number; z: number; yaw: number; from: 'parked' | 'dropped' } | null = null;
+    let bestD = ENTER_DIST;
+    for (const b of shared.active.current) {
+      if (b.model === undefined || !b.id || shared.taken.has(b.id)) continue;
+      const d = Math.hypot(b.x - p.x, b.z - p.z);
+      if (d < bestD) { bestD = d; best = { id: b.id, model: b.model, x: b.x, z: b.z, yaw: 0, from: 'parked' }; }
+    }
+    for (const v of shared.dropped) {
+      const d = Math.hypot(v.x - p.x, v.z - p.z);
+      if (d < bestD) { bestD = d; best = { id: v.id, model: v.model, x: v.x, z: v.z, yaw: v.yaw, from: 'dropped' }; }
+    }
+    return best;
+  };
+
+  const enterCar = (c: NonNullable<ReturnType<typeof nearestCar>>) => {
+    if (c.from === 'parked') shared.taken.add(c.id);
+    else shared.dropped = shared.dropped.filter((d) => d.id !== c.id);
+    shared.car = {
+      on: true, s: { x: c.x, z: c.z, yaw: c.from === 'parked' ? CAR_START_YAW : c.yaw, v: 0 },
+      model: c.model, id: c.id, bumps: 0, hit: false,
+    };
+    shared.ui.rerender();
+  };
+
+  // Descente : la voiture reste sur place (orientation ramenée au quart de tour), le piéton sort à gauche.
+  const exitCar = () => {
+    const c = shared.car;
+    const yaw = snapYaw(c.s.yaw);
+    const spec = VEHICLES[c.model];
+    const q = isQuarterTurn(c.s.yaw);
+    const hx = q ? spec.hz : spec.hx, hz = q ? spec.hx : spec.hz;
+    shared.seq += 1;
+    const id = `drop-${shared.seq}`;
+    const box: Building = { district: 'rue', x: c.s.x, z: c.s.z, h: spec.h, hue: 0, light: 0, model: c.model, hx, hz, id };
+    shared.dropped = [...shared.dropped, { id, model: c.model, x: c.s.x, z: c.s.z, yaw, box }];
+    const rx = -Math.cos(c.s.yaw), rz = Math.sin(c.s.yaw); // droite du conducteur : à gauche de la voiture
     const s = state.current;
-    const k = keys.current;
+    s.pos.set(c.s.x - rx * EXIT_SIDE, 0, c.s.z - rz * EXIT_SIDE);
+    s.vel.set(0, 0);
+    s.vy = 0; s.grounded = true;
+    shared.car = { ...c, on: false, hit: false };
+    shared.ui.rerender();
+  };
+
+  const walkFrame = (rs: { camera: THREE.Camera }, dt: number, k: Record<string, boolean>) => {
+    const s = state.current;
+    if (group.current) group.current.visible = true;
     // direction en axes monde (caméra fixe derrière le joueur, vers -Z)
     let ix = (k.r ? 1 : 0) - (k.l ? 1 : 0);
     let iz = (k.b ? 1 : 0) - (k.f ? 1 : 0);
@@ -85,7 +152,7 @@ function Player({ shared }: { shared: Shared }) {
     // intégration horizontale + collisions
     const nx = s.pos.x + s.vel.x * dt;
     const nz = s.pos.z + s.vel.y * dt;
-    const [cx, cz] = resolveCollision(nx, nz, RADIUS, shared.active.current);
+    const [cx, cz] = resolveCollision(nx, nz, RADIUS, obstacles(shared));
     if (Math.abs(cx - nx) > 1e-4) s.vel.x = 0;
     if (Math.abs(cz - nz) > 1e-4) s.vel.y = 0;
     s.pos.x = cx; s.pos.z = cz;
@@ -110,18 +177,89 @@ function Player({ shared }: { shared: Shared }) {
     const target3 = new THREE.Vector3(s.pos.x, s.pos.y + 1.6, s.pos.z + 6.5);
     cam.current.lerp(target3, Math.min(1, 6 * dt));
     rs.camera.position.copy(cam.current);
-    rs.camera.lookAt(s.pos.x, s.pos.y + 1.2, s.pos.z);
+    (rs.camera as THREE.Camera).lookAt(s.pos.x, s.pos.y + 1.2, s.pos.z);
     shared.playerPos.current.copy(s.pos);
-    // données lisibles par les tests
     if (debugRef.current) {
+      debugRef.current.dataset.mode = 'walk';
       debugRef.current.dataset.px = s.pos.x.toFixed(3);
       debugRef.current.dataset.pz = s.pos.z.toFixed(3);
       debugRef.current.dataset.clip = s.clip;
       debugRef.current.dataset.jump = String(!s.grounded);
     }
+  };
+
+  const driveFrame = (rs: { camera: THREE.Camera }, dt: number, k: Record<string, boolean>) => {
+    const c = shared.car;
+    if (group.current) group.current.visible = false;
+    const steer = (k.l ? 1 : 0) - (k.r ? 1 : 0);
+    const throttle = (k.f ? 1 : 0) - (k.b ? 1 : 0);
+    const next = stepCar(c.s, { throttle, steer }, dt);
+    const col = collideCar(next.x, next.z, next.yaw, VEHICLES[c.model].hz, obstacles(shared));
+    if (col.hit && !c.hit) c.bumps += 1;
+    c.hit = col.hit;
+    c.s = { x: col.x, z: col.z, yaw: next.yaw, v: col.hit ? 0 : next.v };
+    const cs = c.s;
+    const g = shared.carGroup.current;
+    if (g) { g.position.set(cs.x, 0, cs.z); g.rotation.y = cs.yaw; }
+    shared.playerPos.current.set(cs.x, 0, cs.z);
+    // caméra derrière la voiture
+    const fx = Math.sin(cs.yaw), fz = Math.cos(cs.yaw);
+    const target3 = new THREE.Vector3(cs.x - fx * 7.5, 3.2, cs.z - fz * 7.5);
+    cam.current.lerp(target3, Math.min(1, 6 * dt));
+    rs.camera.position.copy(cam.current);
+    (rs.camera as THREE.Camera).lookAt(cs.x, 1.2, cs.z);
+    if (shared.speedRef.current) shared.speedRef.current.textContent = `Vitesse : ${Math.round(Math.abs(cs.v) * 3.6)} km/h`;
+    if (debugRef.current) {
+      debugRef.current.dataset.mode = 'drive';
+      debugRef.current.dataset.cx = cs.x.toFixed(3);
+      debugRef.current.dataset.cz = cs.z.toFixed(3);
+      debugRef.current.dataset.yaw = cs.yaw.toFixed(3);
+      debugRef.current.dataset.speed = cs.v.toFixed(3);
+      debugRef.current.dataset.bumps = String(c.bumps);
+    }
+  };
+
+  useFrame((rs, dt0) => {
+    const dt = Math.min(dt0, 0.05);
+    const k = keys.current;
+    if (k.use) {
+      k.use = false;
+      if (shared.car.on) exitCar();
+      else {
+        const c = nearestCar();
+        if (c) enterCar(c);
+      }
+    }
+    if (shared.car.on) driveFrame(rs, dt, k);
+    else walkFrame(rs, dt, k);
+    // indication contextuelle (changée seulement si le texte change)
+    const hint = shared.car.on ? 'E : descendre de la voiture' : (nearestCar() ? 'E : monter dans la voiture' : '');
+    if (hint !== shared.ui.hint.current) { shared.ui.hint.current = hint; shared.ui.setHint(hint); }
+    if (debugRef.current) {
+      debugRef.current.dataset.hint = hint;
+      debugRef.current.dataset.dropped = String(shared.dropped.length);
+    }
   });
 
   return <primitive ref={group} object={scene} />;
+}
+
+// Véhicule CC0 : échelle réelle, posé au sol, ombre portée. Le modèle est cloné à chaque instance.
+function CarMesh({ model, x, z, yaw, groupRef }: {
+  model: number; x: number; z: number; yaw: number; groupRef?: MutableRefObject<THREE.Group | null>;
+}) {
+  const v = VEHICLES[model];
+  const { scene } = useGLTF(v.url);
+  const obj = useMemo(() => {
+    const c = scene.clone(true);
+    c.traverse((o) => { if ((o as THREE.Mesh).isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+    return c;
+  }, [scene]);
+  return (
+    <group ref={groupRef} position={[x, 0, z]} rotation={[0, yaw, 0]}>
+      <primitive object={obj} scale={v.s} position={v.offset} />
+    </group>
+  );
 }
 
 function Ground() {
@@ -154,23 +292,7 @@ function Roads() {
   return <>{items}</>;
 }
 
-// Véhicule CC0 garé : échelle réelle, posé au sol, ombre portée.
-function ParkedCar({ b }: { b: Building }) {
-  const v = VEHICLES[b.model!];
-  const { scene } = useGLTF(v.url);
-  const obj = useMemo(() => {
-    const c = scene.clone(true);
-    c.traverse((o) => { if ((o as THREE.Mesh).isMesh) { o.castShadow = true; o.receiveShadow = true; } });
-    return c;
-  }, [scene]);
-  return (
-    <group position={[b.x, 0, b.z]}>
-      <primitive object={obj} scale={v.s} position={v.offset} />
-    </group>
-  );
-}
-
-function District({ list }: { list: Building[] }) {
+function District({ list, taken }: { list: Building[]; taken: Set<string> }) {
   return (
     <>
       {list.filter((b) => b.model === undefined).map((b, n) => (
@@ -179,7 +301,9 @@ function District({ list }: { list: Building[] }) {
           <meshStandardMaterial color={new THREE.Color().setHSL(b.hue, 0.15, b.light)} roughness={0.7} metalness={0.05} />
         </mesh>
       ))}
-      {list.filter((b) => b.model !== undefined).map((b, n) => <ParkedCar key={`v${n}`} b={b} />)}
+      {list.filter((b) => b.model !== undefined && !(b.id && taken.has(b.id))).map((b, n) => (
+        <CarMesh key={`v${n}`} model={b.model!} x={b.x} z={b.z} yaw={0} />
+      ))}
     </>
   );
 }
@@ -217,16 +341,28 @@ function Streamer({ shared, all, onChange }: {
 export default function CityGame() {
   const all = useMemo(() => Object.fromEntries(DISTRICTS.map((d) => [d.id, [...districtBuildings(d), ...districtVehicles(d)]])), []);
   const debugRef = useRef<HTMLDivElement>(null);
+  const speedRef = useRef<HTMLSpanElement>(null);
+  const [, setTick] = useState(0);
+  const [hint, setHint] = useState('');
   const shared = useRef<Shared>({
     active: { current: [] },
     playerPos: { current: new THREE.Vector3() },
     debugRef,
+    speedRef,
+    taken: new Set<string>(),
+    dropped: [],
+    seq: 0,
+    car: { on: false, s: { x: 0, z: 0, yaw: 0, v: 0 }, model: 0, id: '', bumps: 0, hit: false },
+    carGroup: { current: null },
+    ui: { rerender: () => setTick((t) => t + 1), setHint, hint: { current: '' } },
   });
-  // Test uniquement (?test=1) : liste des véhicules (positions réelles) pour vérifier les collisions.
+  // Test uniquement (?test=1) : véhicules garés et boîtes de bâtiments, pour vérifier les collisions.
   useEffect(() => {
     if (!new URLSearchParams(window.location.search).has('test')) return;
-    (window as unknown as { __worldLifeVehicles: unknown }).__worldLifeVehicles = DISTRICTS.flatMap((d) =>
-      districtVehicles(d).map((v) => ({ x: v.x, z: v.z, hx: v.hx, hz: v.hz, model: VEHICLES[v.model!].id })));
+    const w = window as unknown as Record<string, unknown>;
+    w.__worldLifeVehicles = DISTRICTS.flatMap((d) =>
+      districtVehicles(d).map((v) => ({ id: v.id, x: v.x, z: v.z, hx: v.hx, hz: v.hz, model: VEHICLES[v.model!].id })));
+    w.__worldLifeBoxes = DISTRICTS.flatMap((d) => districtBuildings(d).map((b) => ({ x: b.x, z: b.z, hx: HALF_BLOCK, hz: HALF_BLOCK })));
   }, []);
   const [loaded, setLoaded] = useState<string[]>([]);
   const [current, setCurrent] = useState<string | null>(null);
@@ -238,6 +374,7 @@ export default function CityGame() {
       debugRef.current.dataset.current = cur ?? '';
     }
   };
+  const sh = shared.current;
   return (
     <main style={{ position: 'fixed', inset: 0, background: '#0d1117' }}>
       <Canvas shadows dpr={[1, 1.75]} camera={{ position: [0, 3, 8], fov: 50, near: 0.3, far: 900 }} gl={{ antialias: true }}>
@@ -249,17 +386,23 @@ export default function CityGame() {
         <Ground />
         <Roads />
         {DISTRICTS.filter((d) => loaded.includes(d.id)).map((d) => (
-          <District key={d.id} list={all[d.id]} />
+          <District key={d.id} list={all[d.id]} taken={sh.taken} />
         ))}
-        <Streamer shared={shared.current} all={all} onChange={onChange} />
-        <Player shared={shared.current} />
+        {sh.car.on && (
+          <CarMesh model={sh.car.model} x={sh.car.s.x} z={sh.car.s.z} yaw={sh.car.s.yaw} groupRef={sh.carGroup} />
+        )}
+        {sh.dropped.map((d) => <CarMesh key={d.id} model={d.model} x={d.x} z={d.z} yaw={d.yaw} />)}
+        <Streamer shared={sh} all={all} onChange={onChange} />
+        <Player shared={sh} />
       </Canvas>
       <div style={{ position: 'absolute', left: 12, top: 12, color: '#fff', font: '14px system-ui', background: 'rgba(0,0,0,.55)', padding: '8px 12px', borderRadius: 6 }}>
         <strong>WORLD LIFE — Douala (3D, quartiers)</strong><br />
         Quartier : <span data-testid="district">{current ?? 'rue / hors quartier'}</span><br />
-        ZQSD / WASD pour marcher, Maj pour courir, Espace pour sauter. Décor de test ; personnage provisoire.
+        {hint && <><span data-testid="hint">{hint}</span><br /></>}
+        <span ref={speedRef} data-testid="speed" /><br />
+        ZQSD / WASD pour marcher, Maj pour courir, Espace pour sauter, E pour monter ou descendre d'une voiture. Décor de test ; personnage provisoire.
       </div>
-      <div ref={debugRef} id="player-debug" data-px="0" data-pz="0" data-clip="" data-jump="false" data-districts="" data-current="" style={{ display: 'none' }} />
+      <div ref={debugRef} id="player-debug" data-px="0" data-pz="0" data-clip="" data-jump="false" data-districts="" data-current="" data-mode="walk" data-hint="" data-dropped="0" style={{ display: 'none' }} />
     </main>
   );
 }
