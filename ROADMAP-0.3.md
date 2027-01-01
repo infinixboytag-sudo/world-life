@@ -151,3 +151,22 @@ Le document mentionne Supabase. Le projet utilise désormais **Neon** (via Verce
 - Tête du GLB remplacée par une sphère ; boucles d'oreilles fusionnées en une seule pièce (un seul bouton).
 - Erreur React « unmount » du chemin GLB corrigée : le fallback `Html` de Suspense a été retiré (vérifié en navigateur, plus d'erreur).
 - `amara.glb` toujours absent du Drive. Le studio reste en mode provisoire.
+
+### Lot 9 — Outil Python
+
+- `scripts/inspect_glb.py` : inspecteur GLB en Python. Contrôle le budget de AMARA.md (triangles, taille), les clips et les noms imposés, et signale l'absence de textures PBR.
+- Résultat sur `amara_provisoire.glb` : 788 triangles (sous le budget, normal pour un rendu PS2), 0,39 Mo, 8 clips, noms conformes, aucune texture.
+
+### Lot 9 — Phase 4 (Python : poids, textures, contrôle des captures)
+
+Choix : on reste en PS2 (le style PS2 n'est pas bloqué). Pas de passage en rendu PS3.
+
+- `scripts/glb_tools.py audit|fix|textures` :
+  - audit : poids valides (somme 1, index d'os corrects), matrices de liaison identiques.
+  - fix : 50 squelettes dupliqués ramenés à 1 ; poids mélangés (max 50 %, rayon 7 cm) près de 5 articulations.
+  - textures : albédo + rugosité procédurales, 128 px, filtrage NEAREST, conversion linéaire → sRGB (correction d'un bug : les couleurs étaient trop sombres).
+  - Reconstruction reproductible : `fix` sur la version d'origine, puis `textures`.
+- `scripts/check_captures.py` : contrôle avant commit (erreurs de script, canvas non vide, animation Walk, bandeau provisoire). PC et téléphone. Résultat : OK dans les deux modes (provisoire et GLB).
+- `scripts/inspect_glb.py` : message des textures rendu dynamique.
+- Écarts à AMARA.md : textures 128 px au lieu de 1024–2048 (choix PS2) ; lissage limité à 5 pièces ; un seul os par sommet sauf aux articulations.
+- Visible à corriger : la mèche de cheveux couvre le front.
