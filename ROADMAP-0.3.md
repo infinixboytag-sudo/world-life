@@ -170,3 +170,19 @@ Choix : on reste en PS2 (le style PS2 n'est pas bloqué). Pas de passage en rend
 - `scripts/inspect_glb.py` : message des textures rendu dynamique.
 - Écarts à AMARA.md : textures 128 px au lieu de 1024–2048 (choix PS2) ; lissage limité à 5 pièces ; un seul os par sommet sauf aux articulations.
 - Visible à corriger : la mèche de cheveux couvre le front.
+
+### Next-gen 3D — Étapes 1 et 2
+
+- Audit : voir `AUDIT-NEXT-GEN.md`.
+- Décisions : 3D progressive (`/city`), FastAPI sur Vercel (à faire), Neon conservé, qualité PS3 visée.
+- Étape 2 : route `/city` en R3F avec décor procédural de test, `scripts/check_city.py` OK.
+
+### Next-gen — Étapes 3 et 4 + backend FastAPI
+
+- `api/game/index.py` (FastAPI, `/api/game/health`), `tests/test_game_api.py` : 2 tests OK. Déploiement Vercel Python non encore vérifié.
+- `/city` : contrôleur de personnage (GLB provisoire Amara), collisions, caméra. `scripts/check_city_controls.py` : OK.
+
+### Next-gen — Étape 5
+
+- `/city` : six quartiers réels (Centre-ville, Bonanjo, Akwa, Route de l'Ouest, Bonamoussadi, Deido), chargés à la distance. `scripts/check_city_districts.py` : OK.
+- Décor de test seulement ; bâtiments GLB de Douala à fournir.
